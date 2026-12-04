@@ -84,6 +84,7 @@ history is in [RetroValou's repository](https://github.com/RetroValou/Sega-Model
 | SDL 2.32.10 headers | https://github.com/libsdl-org/SDL | zlib | Compiled against; `src/core/host_sdl.c` implements the part used |
 | SDL 3 (`extern/sdl3`) | https://github.com/libsdl-org/SDL | zlib | HOTDVR.exe's game pads: `SDL3.dll` beside it (gamepad, joystick and sensor parts only), loaded at run time by `src/flat/win/pad_win.c` |
 | ANGLE | https://chromium.googlesource.com/angle/angle | BSD-3-Clause | OpenGL ES 3 on Metal for the Mac, iPhone and iPad apps: built outside the repository (`~/angle`), its frameworks in the iOS app, its dylibs in the Mac app |
+| Emscripten (its JavaScript runtime and libc, musl) | https://github.com/emscripten-core/emscripten | MIT (Emscripten), MIT (musl) | The browser build (`docs/web.md`): compiled into `hotdvr.js` and `hotdvr.wasm` by `scripts/build_web.py` |
 | Opus 1.5.2, SpeexDSP 1.2.1, RNNoise 0.2 | xiph.org | BSD | Voice chat; see `src/core/VOICE-LICENSES.md` |
 | Chakra Petch (the menu's font) | Google Fonts | SIL OFL 1.1 | Baked into `src/core/ui_font_data.h`; `src/core/ui_font_OFL.txt` |
 | "The House of the Dead Arcade cabinet" by Seraphim Sarov | Sketchfab | CC BY 4.0 | `src/quest/assets/cabinet.tccab`, changed (see `cabinet.json`) |

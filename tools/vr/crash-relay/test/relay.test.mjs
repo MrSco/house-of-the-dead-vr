@@ -215,6 +215,26 @@ test('Windows: the exception, frames by offset, the PDB build id', async () => {
   assert.deepEqual(gh.issues[0].labels, ['crash', 'platform:windows', 'platform:pcvr']);
 });
 
+test('Web: a WebAssembly trap, frames by name, the module hash as build id', async () => {
+  const text = fixture('web.txt');   // (as src/flat/web/shell/app.js wrote it for FLAT_CRASH_TEST)
+  const p = parseCrash(text, 'web');
+  assert.equal(p.family, 'web');
+  assert.equal(p.exception, 'wasm trap');
+  assert.equal(p.code, '0x00000001');
+  assert.equal(p.build_id, '4cdc6f6f40dbd6f225a499e09cc200e6');
+  assert.deepEqual(keyFrames(p.frames, 'web'), ['hotdvr.wasm:crash_test', 'hotdvr.wasm:thread_main']);
+  // names, not offsets: another build's same crash is the same signature
+  const other = parseCrash(text.replace(/build-id \w+/, 'build-id ' + 'b'.repeat(32)).replace('0xb63683', '0xb60000'), 'web');
+  assert.equal(await crashSignature(p), await crashSignature(other));
+  const gh = fakeGitHub();
+  const r = await handle(post(report({ platform: 'web', build_id: p.build_id, running_build_id: p.build_id, crash: text, settings: {},
+    device: { os: 'Windows', browser: 'Chrome 131', cpus: '16', memory: '8' }, build_info: { app: 'hotdvr.wasm', version: '0.8.1', commit: '33e0c99' } })), env(), gh.fetch);
+  assert.equal(r.status, 201);
+  assert.deepEqual(gh.issues[0].labels, ['crash', 'platform:web']);
+  assert.equal(gh.issues[0].title, 'Crash: wasm trap 0x00000001 in hotdvr.wasm:crash_test (Web browser)');
+  assert.match(gh.issues[0].body, /\| Device \| os `Windows`, browser `Chrome 131`, cpus `16`, memory `8` \|/);
+});
+
 test('Apple: signals by Apple numbers, frames by offset, the UUID', async () => {
   const text = fixture('apple.txt');
   const p = parseCrash(text, 'ios');

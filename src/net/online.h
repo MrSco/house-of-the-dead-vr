@@ -15,7 +15,7 @@ bool online_session(void);               // this run plays online (host or guest
 void online_quit(void);                  // the app is closing: a guest's game stops waiting
 
 // This app's platform, shown beside its games in the browser: one upper-case word (QUEST, FRAME, ANDROID, PC, PCVR,
-// MAC, IPHONE, IPAD, APPLETV, VISIONPRO), set once by the app's shell before online_boot. It rides in the room's name
+// MAC, IPHONE, IPAD, APPLETV, VISIONPRO, WEB), set once by the app's shell before online_boot. It rides in the room's name
 // ("NAME PLATFORM CODE") and the LAN host's name ("NAME PLATFORM"): the link itself does not change (ONLINE_VER).
 void online_set_platform(const char *word);
 

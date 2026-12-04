@@ -16,24 +16,26 @@
   <main class="wrap section doc">
     <p class="kicker">The House of the Dead VR</p>
     <h1>Privacy</h1>
-    <p class="updated">Covers every platform: Meta Quest, Steam Frame, Windows &amp; PC VR, Mac, Android, iPhone &amp; iPad, Apple TV, Apple Vision Pro, and this website.</p>
+    <p class="updated">Covers every platform: Meta Quest, Steam Frame, Windows &amp; PC VR, Mac, Android, iPhone &amp; iPad, Apple TV, Apple Vision Pro, the game in your browser (<code>/play/</code>), and this website.</p>
 
     <p>House of the Dead VR has <strong>no accounts, no ads and no analytics</strong>, and it doesn't track you. This website sets no cookies; the gameplay video only loads from YouTube (<code>youtube-nocookie.com</code>) after you press play.</p>
 
     <h2>On your device</h2>
     <p>Your ROM set, your settings, the game's saves and high scores, and a log of the app's own messages stay in the app's own folder. Nothing in it is sent anywhere unless described below.</p>
+    <p>In a browser, that folder is the page's own storage in your browser (IndexedDB): the ROM set you choose is kept there and never uploaded, and clearing this site's data removes it all.</p>
 
     <h2>Online play (only when you use it)</h2>
     <p>Hosting or joining an online game connects to a lobby server (<code>zonesync.net</code> by default; you can change it in the <b>ONLINE</b> tab) or straight to the other player on your local network. What is sent is the game's inputs, your player name (<code>PLAYER</code> unless you change it), the room's code and, with voice chat on, your voice.</p>
     <p>The lobby server sees your IP address, as any internet service does. Voice chat uses your microphone only while voice chat is on and only during an online game; your voice goes to the other player and is not recorded.</p>
+    <p>A browser can't send this traffic itself, so the browser version passes it through this project's relay (a UDP bridge) on its way to the lobby server and the other player. The bridge sees your IP address and carries the same game traffic and voice, keeps no record of either, and only forwards it. A link that names a different bridge is used only if you agree to it.</p>
 
     <h2>Crash reports (on unless you switch them off)</h2>
-    <p>If the app crashes, it sends a report the next time it starts, on every platform. The report holds:</p>
+    <p>If the app crashes, it sends a report the next time it starts, on every platform (the browser version sends it right away, or at its next start if it couldn't). The report holds:</p>
     <ul>
       <li>Where in the app it crashed (the kind of fault and addresses in the app's code)</li>
       <li>The app's version and build</li>
       <li>The last lines of the app's own log and your app settings</li>
-      <li>Your device's model, system version, processor core count, and the time of the crash</li>
+      <li>Your device's model, system version, processor core count, and the time of the crash (in a browser: the browser's name and version, the system's name, the processor core count and the memory it reports)</li>
     </ul>
     <p>No name, account or ROM data is included, and no file paths outside the app's folder; IP and e-mail addresses that appear in the log are removed. Reports go to this project's server (<code>hotdvr.roccojuliano.com/v1/reports</code>), which files them in a private GitHub repository that only the developer can read. The server sees your IP address only to rate-limit reports and does not store it.</p>
     <p>The <b>SYSTEM</b> tab's <b>Crash reports</b> switch turns this off completely; then nothing is sent.</p>

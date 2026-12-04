@@ -53,8 +53,8 @@ Proposed layout (P0 does this with the Quest build unchanged):
 | `src/core` | The game bridge (`arcade_quest.cpp` without Android), `arcade_net`, `m2_gl.c`, the menu and canvas, options, voice DSP | all |
 | `src/platform/platform.h` | The seam: files dir, log, ROM picker, HTTP POST, mic open/permission, haptics, "restart the app" | all |
 | `src/xr` | VR shell from `quest_xr.c`, split into the shared OpenXR code and a graphics binding (GLES on Android, GL on Windows); without OpenXR its host's frames and input (`xr.h`, Vision Pro: `src/visionos/xr_vos.m`) | Quest, Steam Frame, PCVR, Vision Pro |
-| `src/flat` | The flat shell: the game-camera draw, the HUD overlay, the menu as a 2D panel, the app round the game; a front end per OS (`win/`) for the window and mouse / touch / pad / gyro | Windows, Android, iOS, macOS |
-| `src/platform/{android,windows,apple}` | The bodies of `platform.h` | per OS |
+| `src/flat` | The flat shell: the game-camera draw, the HUD overlay, the menu as a 2D panel, the app round the game; a front end per OS (`win/`) for the window and mouse / touch / pad / gyro | Windows, Android, iOS, macOS, web |
+| `src/platform/{android,windows,apple,web}` | The bodies of `platform.h` | per OS |
 | `src/visionos` | Compositor Services + ARKit instead of OpenXR | Vision Pro |
 
 The game side uses about 30 SDL2 calls (window, renderer, texture, events, audio); on desktop and mobile the real SDL2
@@ -185,6 +185,7 @@ ON; dimmed and off while Rumble is OFF). Pads only, each player's own:
 | Android phone | `InputDevice.getVibratorManager()` and a `CombinedVibration` (Android 12), else `getVibrator()` | The phone's vibrator: click, tick, a 300 ms buzz | none (no API) | `android.permission.VIBRATE` |
 | Quest, Steam Frame, PC VR | OpenXR `xrApplyHapticFeedback` (as before) | | | The hit: both hands |
 | Vision Pro | Sense controllers' CoreHaptics (as before) | | | The hit: both hands; amplitude 0 stops what's playing |
+| Web browser | The Gamepad API's `dual-rumble` | `navigator.vibrate` (Android; not iPhones) | DualSense effects over WebHID (output report 0x02, Bluetooth 0x31); Xbox pads' `trigger-rumble` (Chrome, Edge) | The DualSense needs its button on the page once (WebHID asks) |
 
 - **Tests**: `FLAT_TEST_RUMBLE=1` (env.txt) logs each request (`rumble: player 2 shot on device 17 (low 0.25, high
   0.75, 70 ms)`, `trigger: device 16 right weapon (in play)`); on Windows the virtual SDL pads have motors and log what
@@ -224,19 +225,20 @@ Checked after GoldenEye VR's owner found its Apple builds far too loud and its M
 | Vision Pro | visionOS app | VR | ANGLE on Metal, one pass per eye | Compositor Services + ARKit | Hand tracking (aim ray + pinch, as the Quest's hands), PSVR2 Sense controllers | Document picker | P5: builds (`scripts/build_visionos.py`), runs in the visionOS Simulator and plays online with Windows; on TestFlight from 0.5.0; the headset itself not tried yet, see P5 under Progress |
 | macOS | App (zip on GitHub) | Flat | ANGLE on Metal | none | Mouse, pads, light guns | Open dialog | Right after iOS, sharing its Apple layer and ANGLE |
 | Apple TV (tvOS 17+) | App (Xcode project from xcodegen): TestFlight (from 0.5.0), or installed from Xcode with a developer account | Flat | ANGLE on Metal (its tvOS slices) | none | Siri Remote (touch surface moves the sight, click shoots), MFi / Xbox / PS pads | A page on the LAN (address and QR code on the TV) | Files in Caches (tvOS may empty them): settings and saves also in the app's defaults; voice listens only |
+| Web browser | A page: `hotdvr.js` + `hotdvr.wasm` (Emscripten, wasm32 with threads), [web.md](web.md) | Flat | WebGL 2 (OpenGL ES 3.0) | none | Mouse, pads (Gamepad API), touch, a phone's gyroscope, light guns as a mouse; a DualSense's triggers and gyroscope through WebHID | A file picker or drop on the page, kept in IndexedDB | Online through a WebSocket-to-UDP bridge (`tools/web/udp_bridge.py`); no LAN hosting; no QUIT |
 
 Linux is out of scope.
 
 ## What changes per OS service
 
-| Service | Quest today | Windows | Android phone | Apple |
-|---|---|---|---|---|
-| Lobby, rooms, LAN host | `src/net` sockets | same | same | same (LAN: entitlement) |
-| Voice capture | AAudio + JNI permission | SDL2 capture (WASAPI) | AAudio, as Quest | SDL2 CoreAudio, `AVAudioSession` playAndRecord, `NSMicrophoneUsageDescription` |
-| Voice DSP (Opus, SpeexDSP, RNNoise) | `voice_dsp.c` | same | same | same |
-| Crash reports | HTTP via JNI (`quest_report.c`) | WinHTTP (`crash_win.c`) | the Quest's `quest_report.c` | NSURLSession (`crash_apple.m`) |
-| Files dir | external files dir | beside the exe or `%LOCALAPPDATA%` | external files dir | Documents |
-| Restart to apply settings | `RestartActivity` | re-run the exe | as Quest | Not possible: say "reopen the app" |
+| Service | Quest today | Windows | Android phone | Apple | Web |
+|---|---|---|---|---|---|
+| Lobby, rooms, LAN host | `src/net` sockets | same | same | same (LAN: entitlement) | sockets over WebSockets to a UDP bridge (`net_sock_web.c`); no LAN host |
+| Voice capture | AAudio + JNI permission | SDL2 capture (WASAPI) | AAudio, as Quest | SDL2 CoreAudio, `AVAudioSession` playAndRecord, `NSMicrophoneUsageDescription` | `getUserMedia` into an AudioWorklet ring (`platform_web.c`, `audio-worklet.js`) |
+| Voice DSP (Opus, SpeexDSP, RNNoise) | `voice_dsp.c` | same | same | same | same |
+| Crash reports | HTTP via JNI (`quest_report.c`) | WinHTTP (`crash_win.c`) | the Quest's `quest_report.c` | NSURLSession (`crash_apple.m`) | the page's `fetch` when the module traps (`app.js`) |
+| Files dir | external files dir | beside the exe or `%LOCALAPPDATA%` | external files dir | Documents | `/data`, IndexedDB (IDBFS) |
+| Restart to apply settings | `RestartActivity` | re-run the exe | as Quest | Not possible: say "reopen the app" | The page reloads |
 
 ## Phases
 

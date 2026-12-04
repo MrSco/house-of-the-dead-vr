@@ -1,0 +1,5 @@
+crash: wasm trap (0x00000001)
+Uncaught RuntimeError: unreachable
+build-id 4cdc6f6f40dbd6f225a499e09cc200e6
+  at hotdvr.wasm+0xb63683 (crash_test)
+  at hotdvr.wasm+0x14d10a (thread_main)

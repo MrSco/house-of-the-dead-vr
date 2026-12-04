@@ -8,6 +8,9 @@
 #define PLAT_GLSL_VERSION "#version 300 es\n"
 #elif defined(_WIN32)
 #include "windows/gl_win.h"
+#elif defined(__EMSCRIPTEN__)
+#include <GLES3/gl3.h>          // WebGL 2 (docs/web.md)
+#define PLAT_GLSL_VERSION "#version 300 es\n"
 #elif defined(__APPLE__)
 #include <GLES3/gl3.h>          // ANGLE's (on Metal), from its include folder
 #define PLAT_GLSL_VERSION "#version 300 es\n"

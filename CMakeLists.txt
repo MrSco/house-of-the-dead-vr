@@ -20,6 +20,13 @@ else()
     # once where the TGP's code rounds twice.
     add_compile_options(-Wall -Wextra -fno-fast-math -ffp-contract=off)
 endif()
+if(EMSCRIPTEN)
+    # The browser build (docs/web.md, cmake/flat_web.cmake): WebAssembly with threads (the game, sound, the network
+    # and voice each on a thread of their own, as in every app), so every object is built for shared memory. No SIMD
+    # (-msimd128) and no relaxed instructions: WebAssembly's floating point is IEEE's, the same game as the others'.
+    add_compile_options(-pthread)
+    add_link_options(-pthread)
+endif()
 
 # Berkeley SoftFloat 3e (scripts/fetch_softfloat.sh): the extF80 reference
 # model for i960 FP. 8086-SSE specialisation, FAST_INT64 build.
@@ -252,7 +259,7 @@ target_link_libraries(m2sndrecomp PRIVATE m68k)
 # and the app's own code. Built whenever SDL is there, ROM set or not, so CI
 # compiles all of it; the daytona executable itself also needs the generated
 # game code (below).
-if(EXISTS ${CMAKE_SOURCE_DIR}/extern/sdl3/CMakeLists.txt)
+if(EXISTS ${CMAKE_SOURCE_DIR}/extern/sdl3/CMakeLists.txt AND NOT EMSCRIPTEN)   # (the browser has its own front end)
     set(M2_SDL_TARGET SDL3::SDL3-static)
     set(SDL_SHARED OFF CACHE BOOL "" FORCE)
     set(SDL_STATIC ON CACHE BOOL "" FORCE)
@@ -351,6 +358,14 @@ if(EXISTS ${GEN_DIR}/gen_table.cpp AND EXISTS ${TGP_GEN} AND EXISTS ${SND_GEN})
     # save states (online play's drop-in) checked: a loaded game against the one that saved
     add_executable(m2statetest tools/m2statetest/main.cpp $<TARGET_OBJECTS:game_gen>)
     target_link_libraries(m2statetest PRIVATE runtime)
+    if(EMSCRIPTEN)
+        # the browser build's game under Node (scripts/crossplay_check.py --web): the machine's files, the game's
+        # memory and the deep stack its recompiled code needs (the app gives its game thread the same)
+        foreach(t m2nettest m2statetest)
+            target_link_options(${t} PRIVATE -sENVIRONMENT=node -sNODERAWFS=1 -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1
+                                -sINITIAL_MEMORY=256MB -sMAXIMUM_MEMORY=2GB -sSTACK_SIZE=64MB)
+        endforeach()
+    endif()
     # which polygons cover a pixel, with their sort keys (renderer differences against MAME)
     add_executable(m2polyat tools/m2polyat/main.cpp $<TARGET_OBJECTS:game_gen>)
     target_link_libraries(m2polyat PRIVATE runtime)
@@ -377,10 +392,10 @@ if(EXISTS ${GEN_DIR}/gen_table.cpp AND EXISTS ${TGP_GEN} AND EXISTS ${SND_GEN})
     # src/quest, src/core's C, src/platform and OpenXR). M2_QUEST_SDL2: the SDL2 headers the bridge compiles against.
     # On Windows the flat app (HOTDVR.exe, cmake/flat_windows.cmake) links it too, and on iOS
     # (cmake/flat_apple.cmake), with the SDL2 headers build_quest.py / build_windows.py fetch.
-    if((WIN32 OR APPLE) AND NOT M2_QUEST_SDL2 AND EXISTS ${M2_NET_SDL2}/SDL.h)
+    if((WIN32 OR APPLE OR EMSCRIPTEN) AND NOT M2_QUEST_SDL2 AND EXISTS ${M2_NET_SDL2}/SDL.h)
         set(M2_QUEST_SDL2 ${M2_NET_SDL2})
     endif()
-    if((ANDROID OR WIN32 OR APPLE) AND M2_QUEST_SDL2)
+    if((ANDROID OR WIN32 OR APPLE OR EMSCRIPTEN) AND M2_QUEST_SDL2)
         add_library(arcade_core STATIC src/core/arcade.cpp src/core/arcade_net.cpp $<TARGET_OBJECTS:game_gen>)
         target_link_libraries(arcade_core PRIVATE runtime)
         target_include_directories(arcade_core PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/core ${M2_QUEST_SDL2})
@@ -393,7 +408,9 @@ if(EXISTS ${GEN_DIR}/gen_table.cpp AND EXISTS ${TGP_GEN} AND EXISTS ${SND_GEN})
         set(HOTD_BUILD_VERSION "" CACHE STRING "the app's version, for crash reports")
         set(HOTD_BUILD_COMMIT "" CACHE STRING "the commit it is built from, for crash reports")
         set(M2_BUILD_INFO_DEFS "HOTD_BUILD_VERSION=\"${HOTD_BUILD_VERSION}\";HOTD_BUILD_COMMIT=\"${HOTD_BUILD_COMMIT}\"")
-        if(WIN32)
+        if(EMSCRIPTEN)
+            include(cmake/flat_web.cmake)   # the browser (docs/web.md)
+        elseif(WIN32)
             include(cmake/flat_windows.cmake)
         elseif(CMAKE_SYSTEM_NAME STREQUAL "visionOS")
             enable_language(OBJC OBJCXX)   # (OBJCXX: iCloud sync, src/platform/apple/icloud_apple.mm)

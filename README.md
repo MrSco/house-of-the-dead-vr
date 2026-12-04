@@ -8,10 +8,10 @@
 **Sega's 1996 arcade original, running natively on a standalone Meta Quest 3.** You stand inside its world in full
 stereo 3D with a light gun in your hand, and a friend can join you online with voice chat. The same VR game plays on
 **PC VR headsets** and **Apple Vision Pro**, and flat on **Windows, the Mac, Android phones and tablets, iPhone and
-iPad, and Apple TV**, and every version plays online with every other.
+iPad, and Apple TV**, and in a **web browser**, and every version plays online with every other.
 
 This isn't an emulator. The arcade board's programs were **statically recompiled** ahead of time into native code
-(ARM64 for the headset, phones and Macs, x64 for Windows), and the board's graphics and sound hardware were rebuilt
+(ARM64 for the headset, phones and Macs, x64 for Windows, WebAssembly for the browser), and the board's graphics and sound hardware were rebuilt
 in C++ and GPU shaders. The game logic, the enemies and the rail camera are the arcade's own code, running at the
 arcade's exact 57.52 frames a second.
 
@@ -50,7 +50,7 @@ Captured on a Quest 3. Hold the gun hand's thumbstick click to switch between th
   Grab it with both hands to move, turn or resize it. Put it in a dark room, in your own room (passthrough), or in the
   mansion's courtyard, captured from the game itself on your headset.
 - **Online co-op with voice, across platforms.** Two players over the internet (room codes, quick match) or on your
-  own network with no server. A Quest player and a PC, Mac, phone, iPad, Apple TV or Vision Pro player share the same
+  own network with no server. A Quest player and a PC, Mac, phone, iPad, Apple TV, Vision Pro or browser player share the same
   game, frame for frame, and the game browser shows each game's platform. A partner can join a game already under
   way. In a headset your partner stands beside you as the game's own agent, Rogan or G, head, arms and legs moving
   as theirs do; a partner on a screen stands there too, aiming where their gun aims. Your own body is the agent's too (VIEW > Your body).
@@ -59,14 +59,14 @@ Captured on a Quest 3. Hold the gun hand's thumbstick click to switch between th
 - **Made for the headset.** In-VR menus for the guns, hands, view, comfort, graphics and sound. Settings are saved.
   The same VR app runs on a PC headset through OpenXR (SteamVR, Quest Link, Virtual Desktop) and on Apple Vision Pro
   (hand tracking, PlayStation VR2 Sense controllers).
-- **Flat on every screen.** On a PC, Mac, phone or tablet the game fills the window at its 4:3 shape, drawn in HD at
+- **Flat on every screen.** On a PC, Mac, phone or tablet, or in a browser tab, the game fills the window at its 4:3 shape, drawn in HD at
   the window's resolution or as the arcade's original 496 x 384 picture. Aim with the mouse, a light gun that acts
   as a mouse (Sinden, GunCon 3, Gun4IR), a game pad (its gyroscope too), a touch screen, the phone's gyroscope, or
   on Apple TV the Siri Remote's touch surface.
 - **Rumble everywhere.** Each player's pad kicks on their own shots, pulses on a reload and rumbles hard when they're
   hit; an iPhone or Android phone does too while you play by touch. A DualSense's right trigger resists and snaps like
   a gun's trigger, firing once you pull through the snap, and its left clicks for a reload; an Xbox pad's trigger
-  motors buzz on each shot (Windows, Mac, iPhone, iPad, Apple TV).
+  motors buzz on each shot (Windows, Mac, iPhone, iPad, Apple TV; in Chrome and Edge, the DualSense through WebHID).
 - **Updates in the app.** The Quest, Steam Frame and Android apps look for a new release when they start and install
   it from the menu.
 
@@ -78,11 +78,11 @@ Captured on a Quest 3. Hold the gun hand's thumbstick click to switch between th
 | Motorola 68000 sound CPU and the SCSP's DSP | Recompiled; the SCSP sound chip reimplemented |
 | Fujitsu MB86235 (TGPx4) geometry DSP | An interpreter derived from MAME's |
 | Geometrizer, rasterizer, tilemaps | Reimplemented in C++; the rasterizer's texturing and colour rules as an OpenGL ES 3.0 shader that draws in 3D |
-| The cabinet | On the headsets, one VR app: guns, hands, menus, passthrough, the cabinet room; OpenXR on the Quest, the Steam Frame and PC headsets, Compositor Services and ARKit on Vision Pro. On screens, a flat app per OS (Win32, AppKit, UIKit on iPhone, iPad and Apple TV, Android) round the same game and menu |
+| The cabinet | On the headsets, one VR app: guns, hands, menus, passthrough, the cabinet room; OpenXR on the Quest, the Steam Frame and PC headsets, Compositor Services and ARKit on Vision Pro. On screens, a flat app per OS (Win32, AppKit, UIKit on iPhone, iPad and Apple TV, Android, the browser) round the same game and menu |
 | Two cabinets linked | Deterministic lockstep: the host sends each frame's inputs, and both run the same frame, checked against a checksum of the game's memory. Every compiler builds it with strict floating point, so an x64 PC and an ARM64 headset compute the same game bit for bit |
 
 The renderer is one OpenGL ES 3.0 code path everywhere: native on the Quest and Android, desktop GL 3.3 on Windows,
-and ANGLE on Metal on the Mac, iPhone, iPad, Apple TV and Vision Pro.
+ANGLE on Metal on the Mac, iPhone, iPad, Apple TV and Vision Pro, and WebGL 2 in the browser.
 
 MAME, the reference arcade emulator, is used only to check that the results match the real board.
 
@@ -115,6 +115,7 @@ own MAME ROM set, `hotd.zip` or `hotd.7z`, Revision A.
 | **Apple TV** (tvOS 17+) | TestFlight, if invited | Flat: the Siri Remote as the gun, pads; experimental, tested on an Apple TV 4K and an Apple TV HD |
 | **Apple Vision Pro** | TestFlight, if invited | VR: hands, PlayStation VR2 Sense controllers; experimental, tested in the simulator |
 | **Steam Frame** | `house-of-the-dead-vr-<version>-frame.apk` | The Quest app for Valve's headset; experimental, not yet run on a Frame |
+| **Web browser** (Chrome, Edge, Firefox, Safari 16.4+) | Play at [hotdvr.roccojuliano.com/play](https://hotdvr.roccojuliano.com/play/), or `house-of-the-dead-vr-<version>-web.zip` to host yourself | Flat: mouse, pads, touch, gyro; online through a UDP bridge ([docs/web.md](docs/web.md)); experimental |
 
 **On the Quest:**
 
@@ -133,6 +134,9 @@ open **System Settings > Privacy & Security** and choose **Open Anyway**.
 
 **On a phone, iPhone or iPad:** install the APK, or the IPA with SideStore (which signs it with your Apple ID), and
 choose the ROM set when the app asks for it.
+
+**In a browser:** open the page and choose (or drop) the ROM set. It stays in that browser and is never uploaded.
+Then press **Play**. [docs/web.md](docs/web.md) has what it needs and how to host it yourself.
 
 **On Apple TV and Vision Pro:** TestFlight, if you've been invited (SideStore can't install on either). Vision Pro
 takes the ROM set from the Files picker. An Apple TV has no Files app, so it shows a web address and a QR code: open
@@ -175,7 +179,7 @@ the grips switch tabs.
 
 ### Controls on a screen
 
-| | Mouse and keyboard (Windows, Mac) | Game pad | Touch (phones, tablets) |
+| | Mouse and keyboard (Windows, Mac, browser) | Game pad | Touch (phones, tablets) |
 |---|---|---|---|
 | Aim | The pointer (or a light gun that acts as a mouse) | Either stick moves a sight; pad gyro aim in GAME | Where you tap; gyro aim in GAME |
 | Shoot | Left button | Right trigger or R1 | Tap the picture |
@@ -183,7 +187,7 @@ the grips switch tabs.
 | Coins and Start; skip a scene | Space or Enter | A / Cross or Start | START |
 | Menu | Esc | Back / Select / Share | MENU, or Android's Back |
 | Push to talk (online) | T, held | | |
-| Full screen | F11 or Alt+Enter (Windows); F11 or Ctrl+Cmd+F (Mac) | | |
+| Full screen | F11 or Alt+Enter (Windows); F11 or Ctrl+Cmd+F (Mac); F11 (browser) | | |
 
 In the menu: the arrow keys or the stick move, Enter or A choose, Esc or B go back, Tab or the bumpers switch tabs;
 the mouse and touch point at it.
@@ -207,7 +211,7 @@ Android, which has no API for them, nor with XInput alone). The Siri Remote, iPa
 
 In the menu: the ring (or a swipe on the older remote) moves, a click chooses, Play/Pause goes back to the game.
 
-**Two players on one screen** (Windows, Mac, iPhone and iPad, Apple TV, Android; not online, where player 2 is your
+**Two players on one screen** (Windows, Mac, iPhone and iPad, Apple TV, Android, the browser; not online, where player 2 is your
 partner): the arcade's two guns, each on its own device. Alone, everything you hold is player 1's gun. While player 1
 is playing, a second player presses Start (A / Cross or Start on a pad, START on a touch screen, Space on the
 keyboard, or Play/Pause held on the Siri Remote) on another device and joins as player 2, at any moment, as at the
@@ -232,14 +236,15 @@ PC's checkout. [docs/getting-started.md](docs/getting-started.md) goes through i
 | Steam Frame, Android phones | `python scripts/build_quest.py --flavor frame` or `--flavor phone` | As the Quest |
 | Windows (flat and PC VR) | `python scripts/build_windows.py [--run] [--zip]` (`build_windows/HOTDVR.exe`) | Visual Studio with the C++ tools (MSVC); the script uses its CMake and Ninja, and fetches the OpenXR loader |
 | iPhone, iPad, Mac | `python scripts/apple_sync.py` on the PC, then `python3 scripts/build_apple.py simulator`, `device` or `mac` on the Mac (`--app`, `--ipa`) | Xcode, xcodegen, and ANGLE built in `~/angle` |
+| Web browser | `python scripts/build_web.py [--serve] [--bridge URL] [--site] [--zip]` (`build_web/`; `--serve`: http://localhost:8790/play/) | [emsdk](https://emscripten.org/docs/getting_started/downloads.html) in `~/emsdk` (or `EMSDK`), activated; Ninja |
 | Apple TV, Vision Pro | As above, then `python3 scripts/build_tvos.py` or `python3 scripts/build_visionos.py`, `simulator` or `device` (`--app`) | As above, with ANGLE's tvOS and visionOS slices |
 
 `python scripts/release.py` builds every platform's download from one commit for a release (`--testflight`: the
 iPhone, Apple TV and Vision Pro apps to TestFlight too, through the Mac's `scripts/apple/`), and refuses to publish
 or upload anything in which `python scripts/check_paths.py` finds a build machine's folder or user name (the builds
 map them out: [docs/platforms.md, "Releases"](docs/platforms.md#releases)), and
-`python scripts/crossplay_check.py` checks that the PC and the Quest compute the same game, bit for bit (run it after
-any compiler, flag or runtime change).
+`python scripts/crossplay_check.py` checks that the PC and the Quest compute the same game, bit for bit (`--web`: the PC and the browser
+build; run it after any compiler, flag or runtime change).
 
 | | |
 |---|---|
@@ -248,11 +253,11 @@ any compiler, flag or runtime change).
 | `src/xr` | The VR app every headset shares: the guns and hands, the views, the cabinet room, the VR menu; OpenXR, and its Windows binding |
 | `src/quest` | The Quest and Steam Frame host: Android, EGL, the activities, the updater |
 | `src/visionos` | The Vision Pro host: Compositor Services, ARKit, hands and Sense controllers |
-| `src/flat` | The flat app for screens, with a front end per OS: `win`, `mac`, `ios`, `tvos`, `android` |
-| `src/platform` | The OS seam (`platform.h`): files, threads, sound, the microphone, GL; its Android, Windows and Apple bodies |
-| `src/net` | Online play: the lobby and relay client, the local-network host, rooms |
-| `tools` | The recompilers, desktop test tools (`m2gpushot`, `m2probe`, `m2nettest`, `m2netguest`, `m2statetest`), the cabinet and gun model pipelines, the crash-report relay |
-| `docs` | [vr.md](docs/vr.md) (the VR version), [platforms.md](docs/platforms.md) (the other platforms and crossplay), the [release notes](docs/releases), the recompiler's design notes, the cabinet art sources |
+| `src/flat` | The flat app for screens, with a front end per OS: `win`, `mac`, `ios`, `tvos`, `android`, `web` |
+| `src/platform` | The OS seam (`platform.h`): files, threads, sound, the microphone, GL; its Android, Windows, Apple and browser bodies |
+| `src/net` | Online play: the lobby and relay client, the local-network host, rooms; UDP over WebSockets for the browser |
+| `tools` | The recompilers, desktop test tools (`m2gpushot`, `m2probe`, `m2nettest`, `m2netguest`, `m2statetest`), the cabinet and gun model pipelines, the crash-report relay, the browser build's UDP bridge (`tools/web`) |
+| `docs` | [vr.md](docs/vr.md) (the VR version), [platforms.md](docs/platforms.md) (the other platforms and crossplay), [web.md](docs/web.md) (the browser build), the [release notes](docs/releases), the recompiler's design notes, the cabinet art sources |
 
 ## Credits and licences
 
@@ -264,6 +269,7 @@ The project's code is BSD-3-Clause ([LICENSE](LICENSE)). The components it uses 
 - the Khronos OpenXR loader (Apache-2.0);
 - SDL2's headers (zlib);
 - Opus, SpeexDSP and RNNoise (BSD);
+- Emscripten's runtime in the browser build (MIT);
 - the menu font (SIL OFL);
 - the arcade cabinet model by Seraphim Sarov (CC BY 4.0);
 - the hands by Askasknot (CC BY 4.0);

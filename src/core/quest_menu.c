@@ -498,12 +498,12 @@ static void footer(void) {
     const int icons[5] = { I_PLAY, I_RECENTER, I_KEYS, I_RESET, I_CROSS };
     tips[2] = H->flat ? "The mouse, the keys and this menu." : tips[2];
     if (H->tv) { tips[0] = "Back to the game. Play/Pause does the same."; tips[2] = "The Siri Remote, game pads and this menu."; }
-    const int nb = H->tv ? 3 : H->flat ? 4 : 5;   // (Apple TV: no QUIT; Menu here goes to the Home screen)
+    const int nb = H->tv || H->web ? 3 : H->flat ? 4 : 5;   // (Apple TV: no QUIT, Menu goes to the Home screen; a page is closed, not quit)
     const float y = FOOT_Y + 46, h = QMENU_H - 3 - 16 - y, unit = (CW + 4 - 12 * (nb - 1)) / (nb + 0.1f);
     float x = 27;
     for (int i = 0; i < 5; i++) {
         if (H->flat && i == 1) continue;   // (RECENTER: nothing to recenter on a screen)
-        if (H->tv && i == 4) continue;     // (QUIT: an Apple TV app is left by the Menu button, not quit)
+        if ((H->tv || H->web) && i == 4) continue;   // (QUIT: an Apple TV app is left by the Menu button, a page by closing it)
         const int id = ID(K_FOOT, i); const float w = i == 0 ? unit * 1.1f : unit;
         hit(id, (int)x, (int)y, (int)w, (int)h); focusable(id, F_BUTTON, (int)(x + w / 2)); say_help(id, tips[i]);
         const bool hot = is_hover(id) || is_focus(id), gold = i == 0, danger = i == 4;
@@ -714,7 +714,8 @@ static float voice_box(float x, float y, const char *title) {
         if (pass == PASS_ACT && ev_adjust == row) H->set(QOPT_VOICE, V.volume + ev_adjust_dir * 10);
         next_row();
         cy += 38;
-        if (V.mic_denied) para(UI_M15, x + 20, cy + 16, COLW - 40, 21, "Allow the microphone: Quest Settings > Apps > Permissions", WARN, 1);
+        if (V.mic_denied) para(UI_M15, x + 20, cy + 16, COLW - 40, 21, H->web ? "Allow the microphone: the icon beside the page's address"
+                                                                             : "Allow the microphone: Quest Settings > Apps > Permissions", WARN, 1);
     } else para(UI_M15, x + 20, cy + 16, COLW - 40, 21, "Voice chat is off: you neither hear nor send.", MUTED, 1);
     return y + h + 8;
 }
@@ -726,7 +727,7 @@ static void online_offline(void) {
             "A keyboard for the code. Then the app restarts and catches up with your friend's game.", 0);
     on_item(ON_BROWSE, CX0, &y, I_LIST, "BROWSE GAMES", "Open rooms and games on your network", "Lists open rooms on the lobby server and games hosted on your network.", 0);
     on_item(ON_QUICK, CX0, &y, I_BOLT, "QUICK MATCH", "Join anyone who is waiting", "Joins the first open room on the lobby server.", 0);
-    on_item(ON_LAN, CX0, &y, I_SWAP, "LOCAL NETWORK\xE2\x80\xA6", "Host here, or join by IP", "Host or join on your own network, without the lobby server.", 0);
+    on_item(ON_LAN, CX0, &y, I_SWAP, "LOCAL NETWORK\xE2\x80\xA6", H->web ? "Join by IP" : "Host here, or join by IP", "Host or join on your own network, without the lobby server.", 0);
     if (H->local_p2) para(UI_M17, CX0 + 8, y + 22, COLW - 16, 23, "Two players here: online, player 2 here leaves the game.", WARN, 1);
     // right column: you, voice
     frow = 1;   // beside the left column's rows: up / down walks each column
@@ -816,8 +817,9 @@ static void online_lan_page(void) {
     text(UI_M17, CX0 + 118 + width(UI_B20, "LOCAL NETWORK") + 10, CY0 + 32, "\xC2\xB7 no lobby server needed", MUTED);
     next_row();
     float y = CY0 + 58;
-    on_item(ON_HOSTLAN, CX0, &y, I_HOUSE, "HOST ON THIS NETWORK", "Friends on your Wi-Fi or VPN join you",
-            "The app restarts into an online game hosted on this headset; others on your network find it here.", 0);
+    if (!H->web)   // (a page can't take datagrams from the network: it hosts through the lobby server only)
+        on_item(ON_HOSTLAN, CX0, &y, I_HOUSE, "HOST ON THIS NETWORK", "Friends on your Wi-Fi or VPN join you",
+                "The app restarts into an online game hosted on this headset; others on your network find it here.", 0);
     int lan[3], n = 0;
     for (int i = 0; i < game_count && n < 3; i++) if (games[i].lan) lan[n++] = i;
     const float bh = 52 + (n ? n * 48 + (n - 1) * 6 : 0) + 23;

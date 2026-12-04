@@ -29,12 +29,13 @@ SIG = re.compile(r'<!-- crash-sig: ([0-9a-f]{12}) -->')
 SYMBOLS_TAG = 'crash-symbols'
 CODE_REPO = 'MrSco/house-of-the-dead-vr'
 FAMILY = {'quest': 'android', 'frame': 'android', 'android': 'android', 'windows': 'windows', 'pcvr': 'windows',
-          'ios': 'apple', 'mac': 'apple', 'tvos': 'apple', 'visionos': 'apple'}
-APP_BINARIES = {'android': ['libhotdvr.so'], 'windows': ['HOTDVR.exe'], 'apple': ['HouseOfTheDeadVR', 'House_of_the_Dead_VR']}
+          'ios': 'apple', 'mac': 'apple', 'tvos': 'apple', 'visionos': 'apple', 'web': 'web'}
+APP_BINARIES = {'android': ['libhotdvr.so'], 'windows': ['HOTDVR.exe'], 'apple': ['HouseOfTheDeadVR', 'House_of_the_Dead_VR'],
+                'web': ['hotdvr.wasm']}
 # a fault, the same word on every platform (for the signature): Linux / Apple signals and Windows exceptions
 FAULT_KIND = {'SIGSEGV': 'bad-access', 'SIGBUS': 'bad-access', 'access violation': 'bad-access', 'SIGILL': 'illegal-instruction',
               'illegal instruction': 'illegal-instruction', 'SIGFPE': 'arithmetic', 'divide by zero': 'arithmetic',
-              'SIGABRT': 'abort', 'fast fail (stack buffer)': 'abort', 'SIGTRAP': 'trap', 'stack overflow': 'stack-overflow'}
+              'SIGABRT': 'abort', 'fast fail (stack buffer)': 'abort', 'abort': 'abort', 'wasm trap': 'trap', 'SIGTRAP': 'trap', 'stack overflow': 'stack-overflow'}
 LINUX_SIGNALS = {4: 'SIGILL', 5: 'SIGTRAP', 6: 'SIGABRT', 7: 'SIGBUS', 8: 'SIGFPE', 11: 'SIGSEGV'}
 APPLE_SIGNALS = {**LINUX_SIGNALS, 7: 'SIGEMT', 10: 'SIGBUS'}
 
@@ -117,7 +118,8 @@ def report_facts(issue, comment):
 
 PLATFORM_NAMES = {'quest': {'name': 'Meta Quest'}, 'frame': {'name': 'Steam Frame'}, 'android': {'name': 'Android phone / tablet'},
                   'windows': {'name': 'Windows'}, 'pcvr': {'name': 'Windows PC VR'}, 'ios': {'name': 'iPhone / iPad'},
-                  'mac': {'name': 'Mac'}, 'tvos': {'name': 'Apple TV'}, 'visionos': {'name': 'Apple Vision Pro'}}
+                  'mac': {'name': 'Mac'}, 'tvos': {'name': 'Apple TV'}, 'visionos': {'name': 'Apple Vision Pro'},
+                  'web': {'name': 'Web browser'}}
 
 
 def parse_crash(text, family):
@@ -319,7 +321,8 @@ def main():
     fault, frames = parse_crash(r['crash'], family)
     app = APP_BINARIES[family]
     bid = r['build_id']
-    sym = fetch_symbols(a.repo, family, bid, a.out, a.symbols_dir) if bid else None
+    # (the browser build's frames carry their names: hotdvr.wasm keeps them, there are no symbol files)
+    sym = fetch_symbols(a.repo, family, bid, a.out, a.symbols_dir) if bid and family != 'web' else None
     base = image_base(sym, family) if sym else 0
     addr = {}
     for i, f in enumerate(frames):
@@ -333,6 +336,7 @@ def main():
     md.append('%s, build `%s`, version `%s`, commit `%s`. Fault: **%s**.' % (
         PLATFORM_NAMES[r['platform']]['name'], safe(bid or '?'), safe(r['version'] or '?'), safe(r['commit'] or '?'), safe(fault['detail'])))
     if not bid: md.append('\nNo build id in the report: no symbols to look up.')
+    elif not sym and family == 'web': md.append('\nThe browser build\'s frames carry their own function names (no symbol files).')
     elif not sym: md.append('\n**No symbols for this build** in the release `%s` (`python scripts/quest_tools.py symbols%s` on the '
                             'build machine uploads them); the frames below are as the app wrote them.' % (SYMBOLS_TAG, ' --apple' if family == 'apple' else ''))
     elif not find_tool('llvm-symbolizer'): md.append('\nSymbols found, but no llvm-symbolizer on the runner.')
@@ -352,7 +356,7 @@ def main():
         else:
             fn = '`%s`%s' % (safe(f['symbol']), '' if f['lib'] in app else ' (system)') if f['symbol'] else ('?' if f['lib'] in app else '(system)')
             src = ''
-            if f['lib'] in app and f['symbol'] and family == 'android': key.append(f['symbol'])
+            if f['lib'] in app and f['symbol'] and family in ('android', 'web'): key.append(f['symbol'])
         rows.append('| %d | %s | %s | %s |' % (i, where, fn, src))
     md += ['### Frames', '', '_Innermost first; return addresses looked up one byte back, at the call. `src/` is the port '
            '(the public repository), `gen/` the recompiled game (from the player\'s own game files: in no repository)._', '']

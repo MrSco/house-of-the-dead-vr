@@ -20,6 +20,7 @@ typedef struct QMenuHost {
     bool flat;                           // the flat apps (src/flat): a PICTURE tab, SYSTEM and ONLINE; mouse and keys
     bool touch;                          // ...on a touch screen (no window to size; taps, Back)
     bool tv;                             // ...on Apple TV (the Siri Remote: swipes move the focus, a click selects)
+    bool web;                            // ...in a browser (src/flat/web: no QUIT, no hosting on the local network)
     bool reports;                        // ...that sends crash reports (the SYSTEM tab's row)
     bool local_p2;                       // ...with a player 2 here now (online drops them: the ONLINE tab says so)
     // the app's updates from the project's GitHub releases (the SYSTEM tab; quest_xr.c: Updater.java's status line,

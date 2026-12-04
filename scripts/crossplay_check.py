@@ -16,6 +16,11 @@ at frame --frames on one, the other loads it and must compute the same checksums
     compiler and flags as HOTDVR.exe);
   - the ROM set's images: the PC's from the recompile (--pc-images), the headset's where the app keeps them.
 ANDROID_SERIAL picks the headset when more than one device is attached.
+
+  python scripts/crossplay_check.py --web [--frames 1800] [--skip-build]
+
+The browser build instead of the Quest (docs/web.md): the same checks between this PC and the WebAssembly build's
+m2nettest and m2statetest under Node (python scripts/build_web.py configures its folder; Node from PATH).
 """
 import argparse
 import os
@@ -26,6 +31,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_quest  # noqa: E402
+import build_web  # noqa: E402
 import build_windows  # noqa: E402
 import quest_tools as port  # noqa: E402
 
@@ -67,12 +73,53 @@ def result(text):
     return n, 'DESYNC' in line[-1]
 
 
+def web_main(a):
+    """This PC against the browser build (WebAssembly under Node): bundles and save states both ways."""
+    node = shutil.which('node')
+    if not node: sys.exit('crossplay_check: no node (the browser build runs its tools under Node)')
+    if not os.path.isdir(build_web.BDIR): sys.exit('crossplay_check: run python scripts/build_web.py first')
+    if not os.path.isdir(PC_BUILD): sys.exit('crossplay_check: run python scripts/build_windows.py first')
+    if not a.skip_build:
+        subprocess.check_call(['cmake', '--build', build_web.BDIR, '--target', 'm2nettest', 'm2statetest'], env=build_web.emsdk_env())
+        subprocess.check_call(['cmake', '--build', PC_BUILD, '--target', 'm2nettest', 'm2statetest'], env=build_windows.vs_env())
+    os.makedirs(OUT, exist_ok=True)
+    fw = lambda p: p.replace(os.sep, '/')   # (Node's file access: forward slashes)
+
+    def run(cmd):
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        return p.stdout + p.stderr
+    pc_net, web_net = [pc_exe(), a.pc_images], [node, os.path.join(build_web.BDIR, 'm2nettest.js'), fw(a.pc_images)]
+    pc_st, web_st = [state_exe(), a.pc_images], [node, os.path.join(build_web.BDIR, 'm2statetest.js'), fw(a.pc_images)]
+    expect = a.frames // 60
+    runs = []
+    for name, host, guest, f in (('PC x64 host -> Web wasm32 guest', pc_net, web_net, 'pc-web.bundles'),
+                                 ('Web wasm32 host -> PC x64 guest', web_net, pc_net, 'web-pc.bundles')):
+        b = fw(os.path.join(OUT, f))
+        port.log(name)
+        run(host + [str(a.frames), '--host', b, '--inputs', fw(INPUTS)])
+        runs.append((name, result(run(guest + [str(a.frames), '--guest', b]))))
+    states = []
+    args = ['--inputs', fw(INPUTS), '--at', str(a.frames), '--run', '600']
+    for name, saver, loader, f in (('PC x64 save -> Web wasm32 load', pc_st, web_st, 'pc-web.m2st'),
+                                   ('Web wasm32 save -> PC x64 load', web_st, pc_st, 'web-pc.m2st')):
+        s = fw(os.path.join(OUT, f))
+        port.log(name)
+        run(saver + args + ['--save', s])
+        out = run(loader + args + ['--load', s, '--expect', s + '.crc'])
+        states.append((name, 'all the same' in out, out))
+    return runs, states, expect
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--frames', type=int, default=1800, help='frames per run (a checksum every 60)')
     ap.add_argument('--pc-images', default=PC_IMAGES, help='the ROM set\'s images on this PC')
     ap.add_argument('--skip-build', action='store_true', help='use the m2nettest builds there are')
+    ap.add_argument('--web', action='store_true', help='the browser build (WebAssembly under Node) instead of the Quest')
     a = ap.parse_args()
+    if a.web:
+        runs, states, expect = web_main(a)
+        report(runs, states, expect)
     adb = port.find_android()['adb'] or shutil.which('adb')
     if not adb: sys.exit('crossplay_check: no adb')
     if not os.path.isdir(ANDROID_BUILD): sys.exit('crossplay_check: run python scripts/build_quest.py --apk-only first')
@@ -135,6 +182,10 @@ def main():
                        ['--load', quest_state, '--expect', quest_state + '.crc'], capture_output=True, text=True)
     states.append(('Quest arm64 save -> PC x64 load', 'all the same' in p.stdout, p.stdout + p.stderr))
 
+    report(runs, states, expect)
+
+
+def report(runs, states, expect):
     ok = True
     for name, good, text in states:
         ok &= good

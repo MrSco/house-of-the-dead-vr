@@ -617,7 +617,7 @@ static void on_desync(uint32_t frame) {
 // A room on the lobby server is named "NAME PLATFORM CODE" and a LAN host answers discovery as "NAME PLATFORM": free text
 // the server and the beacon only pass along, so 0.4.x apps show it as it is and still join. The code stays the last
 // word: 0.4.x (rooms.c's code_from) finds a room's code there, for JOIN BY CODE and QUICK JOIN.
-static const char *const platform_words[] = { "QUEST", "FRAME", "ANDROID", "PC", "PCVR", "MAC", "IPHONE", "IPAD", "APPLETV", "VISIONPRO" };
+static const char *const platform_words[] = { "QUEST", "FRAME", "ANDROID", "PC", "PCVR", "MAC", "IPHONE", "IPAD", "APPLETV", "VISIONPRO", "WEB" };
 void online_set_platform(const char *word) {
     int k = 0;
     for (int i = 0; word && word[i] && k < (int)sizeof platform - 1; i++)

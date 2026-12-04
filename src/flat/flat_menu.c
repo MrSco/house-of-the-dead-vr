@@ -48,6 +48,9 @@ static QMenuHost host(void) {
     h.flat = true;
     h.touch = flat_os_touch() != 0;
     h.tv = M.tv != 0;
+#ifdef __EMSCRIPTEN__
+    h.web = true;                        // the browser build: no QUIT, no hosting on the local network
+#endif
     h.reports = flat_os_has_reports() != 0;
     h.local_p2 = flat_player2_in() != 0;
     h.icloud = hotd_cloud_line();          // (the Apple apps signed for iCloud: SYSTEM's iCloud sync row)

@@ -41,4 +41,6 @@ npm run deploy
 
 This updates both the static website at `https://hotdvr.roccojuliano.com/` and the crash relay at `https://hotdvr.roccojuliano.com/v1/reports` in one deploy without disturbing Worker secrets (`GITHUB_TOKEN`).
 
+The game in the browser (`/play/`, [docs/web.md](../docs/web.md)) goes up with it when it has been staged first: `python scripts/build_web.py --site --bridge wss://<bridge host>/udp` copies the build into `site/public/play/` (git-ignored), which `_headers` serves cross-origin isolated. Deploy without staging it and `/play/` is the 404 page.
+
 Fonts: Barlow Semi Condensed, SIL Open Font License (`site/public/fonts/OFL.txt`).

@@ -81,3 +81,6 @@ shadercache/
 .DS_Store
 __pycache__/
 *.pyc
+
+# the browser build staged into the site for its deploy (scripts/build_web.py --site)
+site/public/play/

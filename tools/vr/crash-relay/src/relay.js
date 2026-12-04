@@ -3,8 +3,8 @@
 //
 // A report comes from any platform: src/quest/quest_report.c (Meta Quest, Steam Frame, Android phones and tablets),
 // src/platform/windows/crash_win.c (Windows, flat and PC VR), src/platform/apple/crash_apple.m (iPhone, iPad, Mac,
-// Apple TV, Vision Pro). It is checked, size-limited and redacted (IP and e-mail addresses, as GoldenEye VR's relay
-// does), given a signature, and then either counted on the open `crash` issue that carries that signature (a comment
+// Apple TV, Vision Pro), src/flat/web/shell/app.js (the browser build). It is checked, size-limited and redacted (IP
+// and e-mail addresses, as GoldenEye VR's relay does), given a signature, and then either counted on the open `crash` issue that carries that signature (a comment
 // for the first few occurrences and for every new build; after that only the counter in the issue body) or filed as a
 // new issue labelled `crash` and `platform:<platform>`.
 //
@@ -42,15 +42,18 @@ export const PLATFORMS = {
   mac: { name: 'Mac', family: 'apple', names: false },
   tvos: { name: 'Apple TV', family: 'apple', names: false },
   visionos: { name: 'Apple Vision Pro', family: 'apple', names: false },
+  web: { name: 'Web browser', family: 'web', names: true },
 };
 // the app's own binary in a frame, per family (Apple: the executable's name, spaces as _)
 export const APP_BINARIES = {
   android: ['libhotdvr.so'], windows: ['HOTDVR.exe'], apple: ['HouseOfTheDeadVR', 'House_of_the_Dead_VR'],
+  web: ['hotdvr.wasm'],
 };
 const SYMBOLS_HINT = {
   android: 'Frames are offsets into the unstripped libhotdvr.so of that build id (its GNU build id; release `crash-symbols`: `libhotdvr-<build id>.so.gz`).',
   windows: "Frames are offsets into HOTDVR.exe of that build id (its PDB's GUID and age; release `crash-symbols`: `HOTDVR-<build id>.pdb.gz` and `HOTDVR-<build id>.exe.gz`).",
   apple: "Frames are offsets from the app executable's Mach-O header; the build id is its LC_UUID (release `crash-symbols`: `<executable>-<uuid>.dwarf.gz`, the dSYM's DWARF file).",
+  web: "Frames are byte offsets into that build's hotdvr.wasm with the function names it carries (the build id: the first 32 hex digits of its SHA-256).",
 };
 const platformOf = (r) => PLATFORMS[r.platform] || PLATFORMS.quest;
 
@@ -95,7 +98,8 @@ export function validateReport(r) {
 
 // ------------------------------------------------------------------ the crash text
 // Android and Apple: "crash: signal 11 code 1 addr 0x8 thread 123"; Windows: "crash: access violation (0xC0000005),
-// writing 0x8 at HOTDVR.exe+0x1234, thread 123". Then "build-id ..." and the frames: "  pc libhotdvr.so+0x1234 (name)"
+// writing 0x8 at HOTDVR.exe+0x1234, thread 123"; the browser: "crash: wasm trap (0x00000001)" and the trap's message,
+// its frames "  at hotdvr.wasm+0x1234 (name)". Then "build-id ..." and the frames: "  pc libhotdvr.so+0x1234 (name)"
 // (Windows "  #00 pc HOTDVR.exe+0x1234", no name), or "  at 0x7f12" (outside any library).
 export function parseCrash(text, platform = 'quest') {
   const lines = text.split('\n');
@@ -132,7 +136,7 @@ export function keyFrames(frames, platform = 'quest') {
 export async function crashSignature(parsed) {
   const p = PLATFORMS[parsed.platform] || PLATFORMS.quest;
   // (the Android text as it always was; the others: their family, and the build their offsets belong to)
-  const text = p.names ? signalName(parsed.signal) + '|' + keyFrames(parsed.frames, parsed.platform).join('|')
+  const text = p.names ? faultName(parsed) + '|' + keyFrames(parsed.frames, parsed.platform).join('|')
     : [p.family, faultName(parsed), ...keyFrames(parsed.frames, parsed.platform), String(parsed.build_id).toLowerCase()].join('|');
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 12);

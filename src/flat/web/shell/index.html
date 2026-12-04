@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Play in the Browser · House of the Dead VR</title>
+  <meta name="description" content="Sega's 1996 arcade original, statically recompiled, in your browser with your own ROM set. Online co-op with every other platform.">
+  <meta name="theme-color" content="#090708">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="canvas" tabindex="-1" aria-label="The game"></canvas>
+
+  <main id="card" class="card" aria-live="polite">
+    <header class="head">
+      <a class="brand" href="/">House of the Dead VR</a>
+      <span class="tag">In the browser</span>
+    </header>
+
+    <section id="need" hidden>
+      <h1>This browser can't run the game</h1>
+      <p id="need-why"></p>
+      <p class="fine">Desktop Chrome, Edge or Firefox, or a recent Safari, run it. Every other version is on the <a href="/#install">download page</a>.</p>
+    </section>
+
+    <section id="loading">
+      <h1>Loading…</h1>
+      <div class="bar"><div id="bar"></div></div>
+      <p class="fine" id="loading-what">The game's code (about 20 MB, once).</p>
+    </section>
+
+    <section id="rom" hidden>
+      <h1>Load your ROM set</h1>
+      <p>This page holds none of The House of the Dead: it plays the 1996 arcade game from your own MAME ROM set,
+        <code>hotd.zip</code> or <code>hotd.7z</code> (Revision A). It stays in this browser and is never uploaded.</p>
+      <label id="drop" class="drop" for="rom-file">
+        <input id="rom-file" type="file" accept=".zip,.7z,application/zip,application/x-7z-compressed">
+        <b>Choose your ROM set</b>
+        <span>or drop it here</span>
+      </label>
+      <p class="error" id="rom-error" hidden></p>
+    </section>
+
+    <section id="start" hidden>
+      <h1 id="start-title">Ready</h1>
+      <p id="start-what">Your ROM set is in this browser.</p>
+      <button id="start-btn" class="btn btn-primary" type="button">Play</button>
+      <p class="fine keys">Mouse: aim and shoot · right button: reload · Space: coins and Start · Esc: menu · F11: full screen · T: talk online.
+        A game pad or a touch screen works too.</p>
+      <p class="fine"><button id="rom-again" class="link" type="button">Use another ROM set</button></p>
+    </section>
+
+    <section id="fatal" hidden>
+      <h1>Something went wrong</h1>
+      <p id="fatal-why"></p>
+      <button id="fatal-reload" class="btn" type="button">Reload</button>
+    </section>
+
+    <footer class="foot">
+      <a href="/">Home</a> · <a href="/privacy">Privacy</a> ·
+      <a href="https://github.com/MrSco/house-of-the-dead-vr">GitHub</a>
+    </footer>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <button id="ds-connect" class="pill" type="button" hidden>Connect the DualSense's triggers</button>
+
+  <script src="build.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

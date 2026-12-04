@@ -2,7 +2,7 @@
 """A release's downloads, every platform from the same commit (as GoldenEye VR's releases), and their table.
 
   python scripts/release.py [--apple] [--testflight [ios,tvos,visionos]] [--build N|ios=N,tvos=N,...]
-                            [--only quest,frame,phone,windows,mac,ios] [--publish] [--no-build]
+                            [--only quest,frame,phone,windows,web,mac,ios] [--publish] [--no-build]
 
 From a clean checkout (no uncommitted changes to tracked files: the builds stamp the commit), the version being
 src/quest/AndroidManifest.xml's versionName. Builds into build_release/<version>/, with the names the in-app updater
@@ -12,6 +12,8 @@ looks for (src/quest/java/.../UpdateVersion.java: the Quest's APK any name, the 
   house-of-the-dead-vr-<v>-frame.apk        Steam Frame (--flavor frame)
   house-of-the-dead-vr-<v>-android.apk      Android phones and tablets (--flavor phone)
   house-of-the-dead-vr-<v>-windows-x64.zip  Windows (scripts/build_windows.py --zip)
+  house-of-the-dead-vr-<v>-web.zip          the browser build to host (scripts/build_web.py --zip; its bridge:
+                                            HOTD_WEB_BRIDGE, else none: docs/web.md)
   house-of-the-dead-vr-<v>-mac.zip          Mac, Apple silicon (--apple: scripts/apple_sync.py, build_apple.py mac)
   house-of-the-dead-vr-<v>-ios.ipa          iPhone and iPad, unsigned for SideStore (--apple: build_apple.py device)
 
@@ -49,6 +51,7 @@ TESTFLIGHT = ['ios', 'tvos', 'visionos']
 PLATFORMS = [
     ('quest', '.apk', 'Meta Quest 3 (and 3S)'),
     ('windows', '-windows-x64.zip', 'Windows PC (flat: mouse, pads, light guns)'),
+    ('web', '-web.zip', 'The browser build, to host yourself (experimental; docs/web.md)'),
     ('mac', '-mac.zip', 'Mac, Apple silicon (flat; experimental)'),
     ('phone', '-android.apk', 'Android phones and tablets (experimental)'),
     ('ios', '-ios.ipa', 'iPhone and iPad via SideStore (experimental)'),
@@ -88,6 +91,11 @@ def build(key, out, name):
         z = [f for f in os.listdir(os.path.join(ROOT, 'build_windows')) if f.endswith('-windows.zip')]
         z = max(z, key=lambda f: os.path.getmtime(os.path.join(ROOT, 'build_windows', f)))
         shutil.copy2(os.path.join(ROOT, 'build_windows', z), os.path.join(out, name))
+    elif key == 'web':
+        run([py, os.path.join(ROOT, 'scripts', 'build_web.py'), '--zip', '--bridge', os.environ.get('HOTD_WEB_BRIDGE', '')])
+        z = [f for f in os.listdir(os.path.join(ROOT, 'build_web')) if f.endswith('-web.zip')]
+        z = max(z, key=lambda f: os.path.getmtime(os.path.join(ROOT, 'build_web', f)))
+        shutil.copy2(os.path.join(ROOT, 'build_web', z), os.path.join(out, name))
     elif key in ('mac', 'ios'):
         remote = '~/' + MAC_DIR
         if key == 'mac':
