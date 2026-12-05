@@ -5,6 +5,9 @@
 extern "C" {
 #endif
 
+// The log into <files>/port.log as well as logcat, stdout and stderr too (the last run's kept as port.prev.log, what
+// a crash report sends); first thing once the files folder exists (log.c)
+void plat_android_log_open(const char *files);
 // the app's ANativeActivity (the microphone's permission is asked for on it, mic.c); before voice_init
 void plat_android_set_activity(void *native_activity);
 // one of the app's Java activities ("com.mrsco.hotdvr.RestartActivity", ...ImportActivity), in its own process,
