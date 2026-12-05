@@ -2,8 +2,8 @@
 // the phones and tablets (src/flat/android/main_android.c); the package tells them apart ("platform" in the report).
 //
 // A crash can't send anything itself (the handler below only appends to crash.txt), so the next start does it:
-//  1. collect (at start, before the game thread opens a new port.log): the last crash in crash.txt, the last
-//     REPORT_LOG_LINES lines of the crashed run's port.log, the build, the settings and the headset's model and OS
+//  1. collect (at start): the last crash in crash.txt, the last REPORT_LOG_LINES lines of the crashed run's port.log
+//     (port.prev.log by then: platform/android/log.c keeps it), the build, the settings and the headset's model and OS
 //     version go into crash-reports/<time>.json; crash.txt is emptied (the report keeps its text).
 //  2. send (a background thread): each pending report is POSTed as JSON to the crash relay (tools/vr/crash-relay),
 //     through the framework's java.net.HttpURLConnection over JNI (the app has no Java code of its own and no native
@@ -100,6 +100,16 @@ static void crash_addr(const char *what, uintptr_t a) {
     } else snprintf(b, sizeof b, "  %s %p\n", what, (void *)a);
     crash_put(b);
 }
+#if defined(__aarch64__)
+// a return address without its pointer-authentication code: Android's own libraries sign the ones they keep on the
+// stack (high bits set, which dladdr finds in no library; Android 16, crash issue 9). XPACLRI strips x30's and is a
+// NOP where the CPU has no PAC.
+static uintptr_t strip_pac(uintptr_t a) {
+    register uintptr_t x30 __asm__("x30") = a;
+    __asm__("hint #7" : "+r"(x30));   // (XPACLRI)
+    return x30;
+}
+#endif
 static void on_crash(int sig, siginfo_t *si, void *ctx) {
     ucontext_t *uc = ctx;
     char b[200];
@@ -108,11 +118,11 @@ static void on_crash(int sig, siginfo_t *si, void *ctx) {
     crash_put(crash_build);
 #if defined(__aarch64__)
     crash_addr("pc", (uintptr_t)uc->uc_mcontext.pc);
-    crash_addr("lr", (uintptr_t)uc->uc_mcontext.regs[30]);
+    crash_addr("lr", strip_pac((uintptr_t)uc->uc_mcontext.regs[30]));
     uintptr_t *fp = (uintptr_t *)uc->uc_mcontext.regs[29];
     for (int i = 0; i < 48 && fp && ((uintptr_t)fp & 7) == 0; i++) {
         uintptr_t next = fp[0], ret = fp[1];
-        crash_addr("at", ret);
+        crash_addr("at", strip_pac(ret));
         if (next <= (uintptr_t)fp) break;
         fp = (uintptr_t *)next;
     }
@@ -246,7 +256,7 @@ static void collect(ANativeActivity *act, const int *opt) {
     const char *bl = strstr(c, "build-id ");
     if (bl) sscanf(bl + 9, "%40[0-9a-f]", crashed_id);
     char *log = NULL;
-    snprintf(p, sizeof p, "%s/port.log", files_dir);
+    snprintf(p, sizeof p, "%s/port.prev.log", files_dir);   // (the crashed run's: plat_android_log_open keeps it)
     log = read_tail(p, REPORT_LOG_LINES, REPORT_LOG_MAX);
     scrub(c, files_dir);
     if (log) scrub(log, files_dir);

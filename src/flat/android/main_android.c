@@ -376,6 +376,7 @@ void android_main(struct android_app *app) {
     const char *d = app->activity->externalDataPath ? app->activity->externalDataPath : app->activity->internalDataPath;
     char files[600];
     snprintf(files, sizeof files, "%s", d ? d : "/sdcard/hotdvr");
+    plat_android_log_open(files);   // port.log (and stdout / stderr) as well as logcat: what a crash report sends
     plat_android_set_activity(app->activity);   // (the microphone's permission, the Java activities)
     if (!has_rom(files)) flat_os_import_rom();  // the first start: your ROM set (ImportActivity starts the app again)
     online_set_platform("ANDROID");
