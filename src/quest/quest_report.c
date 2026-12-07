@@ -19,6 +19,7 @@
 #include "quest_options.h"
 #include <android/asset_manager.h>
 #include <android/log.h>
+#include "platform/android/android.h"
 #include <dirent.h>
 #include <dlfcn.h>
 #include <elf.h>
@@ -38,7 +39,7 @@
 #include <unistd.h>
 
 #define TAG "hotdvr"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
+#define LOGI(...) plat_android_log(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 
 // The crash relay's address (tools/vr/crash-relay: the project's Worker). Empty (and no QUEST_CRASH_URL in env.txt):
 // no reports at all, crash.txt is left as it is.

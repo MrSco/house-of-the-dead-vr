@@ -44,6 +44,7 @@
 #define XR_GLSL "#version 300 es\n"
 #elif defined(__ANDROID__)
 #include <android/log.h>
+#include "platform/android/android.h"
 #include <android/native_activity.h>
 #include <jni.h>
 #include <EGL/egl.h>
@@ -113,8 +114,8 @@ typedef XrSwapchainImageOpenGLKHR XrSwapchainImageGL;
 
 #if defined(__ANDROID__) && XR_OPENXR
 #define TAG "hotdvr"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
+#define LOGI(...) plat_android_log(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
+#define LOGE(...) plat_android_log(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
 #else
 #define LOGI(...) plat_log(PLAT_LOG_INFO, __VA_ARGS__)
 #define LOGE(...) plat_log(PLAT_LOG_ERROR, __VA_ARGS__)

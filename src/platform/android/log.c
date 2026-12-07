@@ -21,15 +21,24 @@ static void file_line(const char *s, size_t n) {
     if (write(log_file, b, n) < 0) {}
 }
 
-void plat_vlog(int level, const char *fmt, va_list a) {
+static void vlog_tag(int prio, const char *tag, const char *fmt, va_list a) {
     char line[2048];
     vsnprintf(line, sizeof line, fmt, a);
-    __android_log_write(level == PLAT_LOG_ERROR ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, "hotdarcade", line);
-    if (level == PLAT_LOG_ERROR) {
+    __android_log_write(prio, tag, line);
+    if (prio >= ANDROID_LOG_ERROR) {
         char e[2100];
         const int n = snprintf(e, sizeof e, "error: %s", line);
         file_line(e, n < (int)sizeof e ? (size_t)n : sizeof e - 1);
     } else file_line(line, strlen(line));
+}
+void plat_vlog(int level, const char *fmt, va_list a) {
+    vlog_tag(level == PLAT_LOG_ERROR ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, "hotdarcade", fmt, a);
+}
+void plat_android_log(int prio, const char *tag, const char *fmt, ...) {
+    va_list a;
+    va_start(a, fmt);
+    vlog_tag(prio, tag, fmt, a);
+    va_end(a);
 }
 
 // stdout and stderr (the game's own prints): a pipe read line by line into logcat and port.log

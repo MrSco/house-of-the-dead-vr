@@ -5,9 +5,10 @@
 #if defined(__ANDROID__)
 #include <GLES3/gl3.h>
 #include <android/log.h>
+#include "platform/android/android.h"
 #define XR_GLSL "#version 300 es\n"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "hotdvr", __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "hotdvr", __VA_ARGS__)
+#define LOGI(...) plat_android_log(ANDROID_LOG_INFO, "hotdvr", __VA_ARGS__)
+#define LOGE(...) plat_android_log(ANDROID_LOG_ERROR, "hotdvr", __VA_ARGS__)
 #else
 #include "platform/gl.h"
 #include "platform/platform.h"

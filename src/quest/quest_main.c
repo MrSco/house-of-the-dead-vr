@@ -32,8 +32,8 @@
 #include <ucontext.h>
 
 #define TAG "hotdvr"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
+#define LOGI(...) plat_android_log(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
+#define LOGE(...) plat_android_log(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
 
 static struct {
     struct android_app *app;
