@@ -376,6 +376,7 @@ void android_main(struct android_app *app) {
     const char *d = app->activity->externalDataPath ? app->activity->externalDataPath : app->activity->internalDataPath;
     char files[600];
     snprintf(files, sizeof files, "%s", d ? d : "/sdcard/hotdvr");
+    plat_android_log_open(files);   // port.log (and stdout / stderr) as well as logcat: what a crash report sends
     plat_android_set_activity(app->activity);   // (the microphone's permission, the Java activities)
     if (!has_rom(files)) flat_os_import_rom();  // the first start: your ROM set (ImportActivity starts the app again)
     online_set_platform("ANDROID");
@@ -404,5 +405,10 @@ void android_main(struct android_app *app) {
     if (restart) plat_android_start("com.mrsco.hotdvr.RestartActivity");   // (it waits for this process to end)
     flat_app_quit();
     LOGI("%s", restart ? "restarting" : "quitting");
-    exit(0);
+    // _exit, not exit: exit() runs every loaded library's destructors, the system's libhwui among them, while its
+    // RenderThread still waits on a condition variable; it wakes to "pthread_mutex_lock called on a destroyed mutex"
+    // and aborts (crash issue 7, a phone on 0.8.1). The game thread may also still be running. flat_app_quit has
+    // already said the online leave and closed the sound; the game writes its saves as it goes.
+    fflush(NULL);
+    _exit(0);
 }

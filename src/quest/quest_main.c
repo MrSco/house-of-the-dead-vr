@@ -32,8 +32,8 @@
 #include <ucontext.h>
 
 #define TAG "hotdvr"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
+#define LOGI(...) plat_android_log(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
+#define LOGE(...) plat_android_log(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
 
 static struct {
     struct android_app *app;
@@ -44,26 +44,6 @@ static struct {
     XrGraphicsBindingOpenGLESAndroidKHR binding;
     XrInstanceCreateInfoAndroidKHR create;
 } Q;
-
-// ---------------------------------------------------------------- stdout / stderr -> logcat
-static int log_fd[2];
-static void *log_reader(void *a) {
-    (void)a;
-    char line[2048];
-    FILE *f = fdopen(log_fd[0], "r");
-    while (f && fgets(line, sizeof line, f)) __android_log_write(ANDROID_LOG_INFO, "hotd", line);
-    return NULL;
-}
-static void log_redirect(void) {
-    setvbuf(stdout, NULL, _IOLBF, 0);
-    setvbuf(stderr, NULL, _IONBF, 0);
-    if (pipe(log_fd)) return;
-    dup2(log_fd[1], 1);
-    dup2(log_fd[1], 2);
-    pthread_t t;
-    pthread_create(&t, NULL, log_reader, NULL);
-    pthread_detach(t);
-}
 
 static void mkdirs(const char *p) {
     char b[600];
@@ -266,11 +246,11 @@ void android_main(struct android_app *app) {
     Q.app = app;
     assets = app->activity->assetManager;
     app->onAppCmd = on_cmd;
-    log_redirect();
     {   // the files folder: made, gone into (port.log, PORT_SHOT pictures land here), crashes caught from now on
         const char *d = app->activity->externalDataPath ? app->activity->externalDataPath : app->activity->internalDataPath;
         snprintf(Q.files, sizeof Q.files, "%s", d ? d : "/sdcard/hotdvr");
         mkdirs(Q.files);
+        plat_android_log_open(Q.files);   // port.log (and stdout / stderr) as well as logcat
         if (chdir(Q.files)) LOGE("chdir %s: %s", Q.files, strerror(errno));
         qreport_handler(Q.files);   // (quest_report.c)
     }
