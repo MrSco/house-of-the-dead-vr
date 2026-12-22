@@ -215,6 +215,35 @@ test('Windows: the exception, frames by offset, the PDB build id', async () => {
   assert.deepEqual(gh.issues[0].labels, ['crash', 'platform:windows', 'platform:pcvr']);
 });
 
+test('Windows: frames from a stack scan are marked and kept out of the signature', async () => {
+  const text = fixture('windows-scan.txt');
+  const p = parseCrash(text, 'pcvr');
+  assert.equal(p.addr, '0xffffffffffffffff');
+  assert.equal(p.frames.length, 4);   // (thread-start and module lines are not frames)
+  assert.deepEqual(p.frames.map((f) => f.scan), [false, true, true, true]);
+  assert.deepEqual(keyFrames(p.frames, 'pcvr'), ['VirtualDesktop.LibOVRRT64_1.dll+0xfc99']);
+  // another place in the same DLL is another crash
+  assert.notEqual(await crashSignature(p), await crashSignature(parseCrash(text.replaceAll('0xfc99', '0x1234'), 'pcvr')));
+  // the scan's frames change nothing: the same signature without them
+  assert.equal(await crashSignature(p), await crashSignature(parseCrash(text.replace(/stack scan[\s\S]*?(?=module )/, ''), 'pcvr')));
+  // only a scan (no frame unwound): its frames are all there is
+  assert.deepEqual(keyFrames(p.frames.filter((f) => f.scan), 'pcvr'), ['HOTDVR.exe+0x41a2c0']);
+});
+
+test('Windows: what is filed keeps the module versions (not addresses) and the longest report whole', async () => {
+  const modules = Array.from({ length: 8 }, (_, i) => `module m${i}.dll 1.34.7.${i}`);
+  const text = fixture('windows-scan.txt').replace(/stack scan[\s\S]*$/, '') +
+    Array.from({ length: 47 }, (_, i) => `  #${String(i + 1).padStart(2, '0')} pc ntdll.dll+0x${(i + 16).toString(16)}`).concat(modules).join('\r\n') +
+    '\r\njoined 203.0.113.7\r\nmodule 203.0.113.8 x\r\n';
+  const gh = fakeGitHub();
+  const r = await handle(post(report({ platform: 'pcvr', build_id: '', crash: text, log: 'module x.dll 203.0.113.10\n' })), env(), gh.fetch);
+  assert.equal(r.status, 201);
+  const body = gh.issues[0].body;
+  for (const m of modules) assert.ok(body.includes(m), m);
+  assert.doesNotMatch(body, /203\.0\.113/);   // (addresses still go: anywhere else in the crash text, and in the log)
+  assert.match(gh.issues[0].title, /VirtualDesktop\.LibOVRRT64_1\.dll\+0xfc99/);
+});
+
 test('Apple: signals by Apple numbers, frames by offset, the UUID', async () => {
   const text = fixture('apple.txt');
   const p = parseCrash(text, 'ios');

@@ -25,6 +25,9 @@ void plat_sleep_until_ns(uint64_t t);
 // ---- threads
 // the calling thread below the game's and the display's (a helper on a spare core)
 void plat_thread_background(void);
+// the calling thread is the game's own, for a crash report (Windows: crash_win.c; nothing elsewhere), and keeps stack
+// for the crash handler. fn: what it runs, or NULL. plat_thread_start's call it themselves; std::thread's have to.
+void plat_thread_ours(void *fn);
 typedef struct plat_thread plat_thread;
 plat_thread *plat_thread_start(int (*fn)(void *), void *data);   // NULL when it could not start
 // with a stack of its own size (the game thread: recompiled code nests deeply on the host stack)

@@ -1,8 +1,13 @@
 // Crash reports on Windows (the SYSTEM tab's Crash reports): as the Quest app's (src/quest/quest_report.c), the same
 // JSON to the same relay (tools/vr/crash-relay), so one relay address serves both.
 //  - The crash: an unhandled exception's handler appends to crash.txt in the files folder: "crash: " and the
-//    exception, the faulting address as module+offset, the build id, and the stack as module+offset frames (dbghelp's
-//    StackWalk64 on the exception's context). Nothing is sent from a crashed process.
+//    exception, the faulting address as module+offset, the thread and whether it is the game's; "time" (UTC);
+//    "thread-start" (the module+offset of what the thread runs; for a thread not the game's, where Windows started it:
+//    ucrtbase.dll for any made with the C runtime); the build id; the stack as module+offset frames (dbghelp's
+//    StackWalk64 on the exception's context; when that gives no more than the crash point, the unwinder's own walk;
+//    with under 4 frames, a "stack scan" of return addresses after them); then "module <name> <file version>" for each
+//    other module in those lines. Each step that could fault is guarded: the report goes on without it. Nothing is
+//    sent from a crashed process.
 //  - The next start: with reports on and a relay address, the last crash in crash.txt, the end of the crashed run's
 //    port.log, the build, the settings and the Windows version become crash-reports/<time>.json (crash.txt emptied),
 //    and every report not sent yet is POSTed (WinHTTP) on a thread of its own: accepted, <time>.sent.json; refused
@@ -18,6 +23,7 @@
 #include <windows.h>
 #include <dbghelp.h>
 #include <winhttp.h>
+#include <winver.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -66,20 +72,132 @@ const char *crash_win_build_id(void) {
 }
 
 // ---------------------------------------------------------------- the crash
-static void where(HANDLE f, DWORD64 pc) {
+// Everything here runs in the crashed thread, in the unhandled-exception filter: no heap, no locks of our own.
+int plat_thread_is_ours(void **fn);   // platform_win.c
+static DWORD main_thread;
+static HMODULE seen_mods[8];   // the modules the frames are in (besides the exe): their versions follow the frames
+static int n_seen_mods;
+
+static void put(HANDLE f, const char *s) { DWORD w; WriteFile(f, s, (DWORD)strlen(s), &w, NULL); }
+static HMODULE module_of(DWORD64 pc) {
     HMODULE m = NULL;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)(uintptr_t)pc, &m))
+        return NULL;
+    return m;
+}
+static void where(HANDLE f, DWORD64 pc) {
+    HMODULE m = module_of(pc);
     char line[400], name[MAX_PATH] = "?";
-    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)(uintptr_t)pc, &m)) {
+    if (m) {
         char full[MAX_PATH];
         GetModuleFileNameA(m, full, sizeof full);
         const char *slash = strrchr(full, '\\');
         snprintf(name, sizeof name, "%s", slash ? slash + 1 : full);
+        int known = m == GetModuleHandleW(NULL);
+        for (int i = 0; i < n_seen_mods && !known; i++) known = seen_mods[i] == m;
+        if (!known && n_seen_mods < (int)(sizeof seen_mods / sizeof *seen_mods)) seen_mods[n_seen_mods++] = m;
     }
     snprintf(line, sizeof line, "%s+0x%llx", name, (unsigned long long)(pc - (DWORD64)(uintptr_t)m));
-    DWORD w;
-    WriteFile(f, line, (DWORD)strlen(line), &w, NULL);
+    put(f, line);
 }
-static void put(HANDLE f, const char *s) { DWORD w; WriteFile(f, s, (DWORD)strlen(s), &w, NULL); }
+static void frame(HANDLE f, int i, DWORD64 pc) {
+    char line[32];
+    snprintf(line, sizeof line, "  #%02d pc ", i);
+    put(f, line);
+    where(f, pc);
+    put(f, "\r\n");
+}
+static int executable(DWORD64 a) {
+    MEMORY_BASIC_INFORMATION mi;
+    if (!VirtualQuery((LPCVOID)(uintptr_t)a, &mi, sizeof mi) || mi.State != MEM_COMMIT || (mi.Protect & PAGE_GUARD)) return 0;
+    return (mi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
+}
+// a return address: in a module's code, just after a call (E8 rel32, or FF /2 in any of its forms, 2 to 7 bytes)
+static int after_call(DWORD64 a) {
+    if (a < 0x10000 || !module_of(a) || !executable(a - 1) || !executable(a - 7)) return 0;
+    const BYTE *p = (const BYTE *)(uintptr_t)a;
+    if (p[-5] == 0xE8) return 1;
+    for (int k = 2; k <= 7; k++) if (p[-k] == 0xFF && ((p[-k + 1] >> 3) & 7) == 2) return 1;
+    return 0;
+}
+// dbghelp's walk. The frames written (all of them, when it faults on a broken stack).
+static int walk_dbghelp(HANDLE f, CONTEXT c) {
+    volatile int n = 0;
+    __try {
+        STACKFRAME64 sf;
+        memset(&sf, 0, sizeof sf);
+        sf.AddrPC.Offset = c.Rip; sf.AddrPC.Mode = AddrModeFlat;
+        sf.AddrFrame.Offset = c.Rbp; sf.AddrFrame.Mode = AddrModeFlat;
+        sf.AddrStack.Offset = c.Rsp; sf.AddrStack.Mode = AddrModeFlat;
+        HANDLE proc = GetCurrentProcess(), thr = GetCurrentThread();
+        SymInitialize(proc, NULL, TRUE);
+        for (; n < 48; n++) {
+            if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, proc, thr, &sf, &c, NULL, SymFunctionTableAccess64, SymGetModuleBase64, NULL)) break;
+            if (!sf.AddrPC.Offset) break;
+            frame(f, n, sf.AddrPC.Offset);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
+}
+// The unwinder itself, when StackWalk64 gives no caller: each function's unwind data (a leaf has none: its return
+// address is at the stack pointer). From frame i; the number written after it.
+static int walk_unwind(HANDLE f, CONTEXT c, int from) {
+    volatile int i = from;
+    __try {
+        for (; i < 48; i++) {
+            DWORD64 base = 0;
+            PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(c.Rip, &base, NULL);
+            if (fn) {
+                PVOID handler_data;
+                DWORD64 establisher;
+                RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, c.Rip, fn, &c, &handler_data, &establisher, NULL);
+            } else {
+                c.Rip = *(const DWORD64 *)(uintptr_t)c.Rsp;
+                c.Rsp += 8;
+            }
+            if (!c.Rip || !module_of(c.Rip)) break;
+            frame(f, i, c.Rip);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return i;
+}
+// The last resort: return addresses found on the stack, nearest first. Some are stale (left by calls that have
+// returned), so the relay and the digest keep them out of the crash's signature.
+static void stack_scan(HANDLE f, DWORD64 rsp, int i) {
+    ULONG_PTR lo = 0, hi = 0;
+    GetCurrentThreadStackLimits(&lo, &hi);
+    if (rsp < lo || rsp >= hi) return;
+    put(f, "stack scan (return addresses on the stack, nearest first; some may be stale):\r\n");
+    const int last = i + 32;
+    __try {
+        for (const DWORD64 *p = (const DWORD64 *)(uintptr_t)(rsp & ~7ull); (ULONG_PTR)(p + 1) <= hi && p < (const DWORD64 *)(uintptr_t)rsp + 8192 && i < last; p++)
+            if (after_call(*p)) frame(f, i++, *p);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+// a module's file version, from its version resource as loaded (nothing to allocate, nothing more to link)
+static int module_version(HMODULE m, char *out, size_t n) {
+    __try {
+        HRSRC r = FindResourceW(m, MAKEINTRESOURCEW(VS_VERSION_INFO), MAKEINTRESOURCEW(16));   // (RT_VERSION)
+        HGLOBAL g = r ? LoadResource(m, r) : NULL;
+        const BYTE *p = g ? (const BYTE *)LockResource(g) : NULL;
+        const DWORD sz = r ? SizeofResource(m, r) : 0;
+        for (DWORD i = 0; p && i + sizeof(VS_FIXEDFILEINFO) <= sz; i += 4) {
+            const VS_FIXEDFILEINFO *v = (const VS_FIXEDFILEINFO *)(p + i);
+            if (v->dwSignature != 0xFEEF04BD) continue;
+            snprintf(out, n, "%u.%u.%u.%u", HIWORD(v->dwFileVersionMS), LOWORD(v->dwFileVersionMS), HIWORD(v->dwFileVersionLS), LOWORD(v->dwFileVersionLS));
+            return 1;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return 0;
+}
+// where Windows started the crashed thread
+static DWORD64 thread_start(void) {
+    typedef LONG (NTAPI *PFN_NtQueryInformationThread)(HANDLE, int, PVOID, ULONG, PULONG);
+    PFN_NtQueryInformationThread q = (PFN_NtQueryInformationThread)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread");
+    PVOID start = NULL;
+    if (!q || q(GetCurrentThread(), 9 /* ThreadQuerySetWin32StartAddress */, &start, sizeof start, NULL) < 0) return 0;
+    return (DWORD64)(uintptr_t)start;
+}
 
 static LONG WINAPI on_crash(EXCEPTION_POINTERS *ep) {
     static volatile LONG once;
@@ -101,24 +219,33 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *ep) {
     }
     put(f, " at ");
     where(f, (DWORD64)(uintptr_t)er->ExceptionAddress);
-    snprintf(line, sizeof line, ", thread %lu\r\nbuild-id %s\r\nbacktrace:\r\n", GetCurrentThreadId(), crash_win_build_id());
+    const DWORD tid = GetCurrentThreadId();
+    void *ours_fn = NULL;
+    const int ours = plat_thread_is_ours(&ours_fn);
+    snprintf(line, sizeof line, ", thread %lu (%s)\r\n", tid, tid == main_thread ? "the main thread" : ours ? "one of the game's threads" : "not one of the game's threads");
     put(f, line);
-    // the stack, from the exception's context
-    CONTEXT ctx = *ep->ContextRecord;
-    STACKFRAME64 sf;
-    memset(&sf, 0, sizeof sf);
-    sf.AddrPC.Offset = ctx.Rip; sf.AddrPC.Mode = AddrModeFlat;
-    sf.AddrFrame.Offset = ctx.Rbp; sf.AddrFrame.Mode = AddrModeFlat;
-    sf.AddrStack.Offset = ctx.Rsp; sf.AddrStack.Mode = AddrModeFlat;
-    HANDLE proc = GetCurrentProcess(), thr = GetCurrentThread();
-    SymInitialize(proc, NULL, TRUE);
-    for (int i = 0; i < 48; i++) {
-        if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, proc, thr, &sf, &ctx, NULL, SymFunctionTableAccess64, SymGetModuleBase64, NULL)) break;
-        if (!sf.AddrPC.Offset) break;
-        snprintf(line, sizeof line, "  #%02d pc ", i);
+    SYSTEMTIME st;
+    GetSystemTime(&st);
+    snprintf(line, sizeof line, "time %04u-%02u-%02uT%02u:%02u:%02uZ\r\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    put(f, line);
+    const DWORD64 start = ours_fn ? (DWORD64)(uintptr_t)ours_fn : thread_start();
+    if (start) { put(f, "thread-start "); where(f, start); put(f, "\r\n"); }
+    snprintf(line, sizeof line, "build-id %s\r\nbacktrace:\r\n", crash_win_build_id());
+    put(f, line);
+    // the stack, from the exception's context: dbghelp's walker; when it finds no caller (code it cannot unwind, as in
+    // another vendor's DLL), the crash point and the unwinder's own walk; with few frames, a stack scan too
+    const CONTEXT *ctx = ep->ContextRecord;
+    int n = walk_dbghelp(f, *ctx);
+    if (n == 0) frame(f, n++, ctx->Rip);
+    if (n == 1) n = walk_unwind(f, *ctx, n);
+    if (n < 4) stack_scan(f, ctx->Rsp, n);
+    // the versions of the other modules in the frames (another vendor's runtime: which build of it)
+    for (int i = 0; i < n_seen_mods; i++) {
+        char full[MAX_PATH], v[48];
+        GetModuleFileNameA(seen_mods[i], full, sizeof full);
+        const char *slash = strrchr(full, '\\');
+        snprintf(line, sizeof line, "module %s %s\r\n", slash ? slash + 1 : full, module_version(seen_mods[i], v, sizeof v) ? v : "(no version)");
         put(f, line);
-        where(f, sf.AddrPC.Offset);
-        put(f, "\r\n");
     }
     CloseHandle(f);
     plat_log(PLAT_LOG_ERROR, "crash: written to crash.txt");
@@ -198,9 +325,12 @@ static void collect(const int *opt) {
     for (char *q = strstr(c, "crash: "); q; q = strstr(q + 1, "crash: ")) if (q == crash || q[-1] == '\n') last = q;
     if (last) c = last;
     if (strlen(c) > REPORT_CRASH_MAX) c[REPORT_CRASH_MAX] = 0;
-    char crashed_id[64] = "";
+    char crashed_id[64] = "", crashed_at[32] = "";
     const char *bl = strstr(c, "build-id ");
     if (bl) sscanf(bl + 9, "%63[0-9A-Fa-f]", crashed_id);
+    const char *tl = strstr(c, "\ntime ");   // (when it crashed: builds before 0.8.3 wrote none)
+    if (tl) sscanf(tl + 6, "%20[0-9T:Z-]", crashed_at);
+    if (strlen(crashed_at) != 20) crashed_at[0] = 0;
     snprintf(p, sizeof p, "%s/port.log", files_dir);
     char *log = read_tail(p, REPORT_LOG_LINES, REPORT_LOG_MAX);
     scrub(c);
@@ -225,7 +355,7 @@ static void collect(const int *opt) {
     jkey(&b, "platform", platform_name); bputs(&b, ",");
     jkey(&b, "build_id", crashed_id[0] ? crashed_id : crash_win_build_id()); bputs(&b, ",");
     jkey(&b, "running_build_id", crash_win_build_id()); bputs(&b, ",");
-    jkey(&b, "crash_time", t); bputs(&b, ",\"build_info\":{");
+    jkey(&b, "crash_time", crashed_at[0] ? crashed_at : t); bputs(&b, ",\"build_info\":{");
     jkey(&b, "app", "HOTDVR.exe"); bputs(&b, ",");
     jkey(&b, "version", HOTD_BUILD_VERSION); bputs(&b, ",");
     jkey(&b, "commit", HOTD_BUILD_COMMIT); bputs(&b, "},\"device\":{");
@@ -362,8 +492,10 @@ void crash_win_start(const char *files, const int *opt, const char *platform) {
     snprintf(p, sizeof p, "%s/crash.txt", files);
     MultiByteToWideChar(CP_UTF8, 0, p, -1, crash_path, MAX_PATH);
     crash_win_build_id();
+    main_thread = GetCurrentThreadId();   // (called on the main thread)
+    plat_thread_ours(NULL);
     SetUnhandledExceptionFilter(on_crash);
-    plat_log(PLAT_LOG_INFO, "build %s", build_id);
+    plat_log(PLAT_LOG_INFO, "build %s, main thread %lu", build_id, main_thread);
     const char *ct = getenv("FLAT_CRASH_TEST");
     if (!ct || !*ct) ct = getenv("QUEST_CRASH_TEST");
     if (ct && atoi(ct) > 0) plat_thread_start(crash_test, (void *)(uintptr_t)atoi(ct));

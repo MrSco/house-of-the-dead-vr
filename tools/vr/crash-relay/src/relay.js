@@ -64,6 +64,12 @@ export class HttpError extends Error {
 export const redact = (s) => String(s)
   .replace(/(?<![0-9.])(?!127\.)\d{1,3}(?:\.\d{1,3}){3}(?![0-9.])/g, '[redacted address]')
   .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted e-mail]');
+// The crash text: as redact, but the version in a Windows "module <name>.dll 1.34.7.0" line is no address.
+const MODULE_LINE = /^(module .*\.(?:dll|exe) )(\d+(?:\.\d+){3})(\r?)$/i;
+export const redactCrash = (s) => String(s).split('\n').map((l) => {
+  const m = MODULE_LINE.exec(l);
+  return m ? redact(m[1]) + m[2] + m[3] : redact(l);
+}).join('\n');
 const redactObj = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, redact(v)]));
 
 const isStr = (v, max) => typeof v === 'string' && v.length <= max;
@@ -89,24 +95,27 @@ export function validateReport(r) {
     platform: r.platform || 'quest',
     build_id: r.build_id || '', running_build_id: r.running_build_id || '', crash_time: r.crash_time || '',
     device: redactObj(r.device || {}), build_info: redactObj(r.build_info || {}), settings: s,
-    crash: redact(r.crash), log: redact(r.log || ''),
+    crash: redactCrash(r.crash), log: redact(r.log || ''),
   };
 }
 
 // ------------------------------------------------------------------ the crash text
 // Android and Apple: "crash: signal 11 code 1 addr 0x8 thread 123"; Windows: "crash: access violation (0xC0000005),
 // writing 0x8 at HOTDVR.exe+0x1234, thread 123". Then "build-id ..." and the frames: "  pc libhotdvr.so+0x1234 (name)"
-// (Windows "  #00 pc HOTDVR.exe+0x1234", no name), or "  at 0x7f12" (outside any library).
+// (Windows "  #00 pc HOTDVR.exe+0x1234", no name), or "  at 0x7f12" (outside any library). Windows frames after a
+// "stack scan" line are return addresses found on the stack, not unwound: scan: true (some may be stale).
 export function parseCrash(text, platform = 'quest') {
   const lines = text.split('\n');
   const head = lines.find((l) => l.startsWith('crash: ')) || '';
   const m = /^crash: signal (\d+) code (-?\d+) addr (\S+)/.exec(head);
   const w = m ? null : /^crash: ([a-z][a-z ()]*?) \((0x[0-9A-Fa-f]{8})\)(?:, (?:reading|writing|running) (0x[0-9a-f]+))?/.exec(head);
   const frames = [];
+  let scan = false;
   for (const l of lines) {
+    if (l.startsWith('stack scan')) scan = true;
     const f = /^\s+(?:#\d+\s+)?(pc|lr|at)\s+(\S+?)\+0x([0-9a-f]+)(?:\s+\((.*)\))?\s*$/.exec(l);
-    if (f) frames.push({ kind: f[1], lib: f[2], offset: f[3], symbol: !f[4] || f[4] === '?' ? '' : f[4] });
-    else if (/^\s+(?:#\d+\s+)?(pc|lr|at)\s+\S+\s*$/.test(l)) frames.push({ kind: l.trim().replace(/^#\d+\s+/, '').split(/\s+/)[0], lib: '', offset: '', symbol: '' });
+    if (f) frames.push({ kind: f[1], lib: f[2], offset: f[3], symbol: !f[4] || f[4] === '?' ? '' : f[4], scan });
+    else if (/^\s+(?:#\d+\s+)?(pc|lr|at)\s+\S+\s*$/.test(l)) frames.push({ kind: l.trim().replace(/^#\d+\s+/, '').split(/\s+/)[0], lib: '', offset: '', symbol: '', scan });
   }
   const bid = /^\s*build-id ([0-9a-fA-F]+)/m.exec(text);
   const plat = Object.hasOwn(PLATFORMS, platform) ? platform : 'quest';
@@ -123,10 +132,15 @@ const frameName = (f, byOffset) => (f.lib ? f.lib.replace(/\.so$/, '') + (byOffs
 
 // The frames a signature is made of: up to 4 in the app's binary (by name where the handler knows names: offsets
 // change with every build; else by offset), else (no app frame) the first 4 of any kind. Repeats in a row count once.
+// A stack scan's frames (may be stale) count only when there is nothing else. With no app frame and no names, the frames
+// in the module that crashed go by offset, so two crashes in one DLL stay apart; the others (Windows' own) by module.
 export function keyFrames(frames, platform = 'quest') {
   const p = PLATFORMS[platform] || PLATFORMS.quest;
+  const unwound = frames.filter((f) => !f.scan);
+  if (unwound.length) frames = unwound;
   const app = frames.filter((f) => APP_BINARIES[p.family].includes(f.lib) && (f.symbol || !p.names));
-  const pick = (app.length ? app : frames).map((f) => frameName(f, !p.names && app.length > 0));
+  const crashed = frames.find((f) => f.lib)?.lib;
+  const pick = (app.length ? app : frames).map((f) => frameName(f, !p.names && (app.length > 0 || (!f.symbol && f.lib === crashed))));
   return pick.filter((n, i) => i === 0 || n !== pick[i - 1]).slice(0, 4);
 }
 export async function crashSignature(parsed) {
@@ -159,7 +173,7 @@ function deviceLine(r) {
   return Object.entries(d).map(([k, v]) => `${k.replace(/_/g, ' ')} ${inline(v)}`).join(', ') || 'unknown';
 }
 function crashBlock(r) {
-  return r.crash.split('\n').slice(0, 60).join('\n');
+  return r.crash.split('\n').slice(0, 80).join('\n');   // (Windows: 5 lines, 48 frames, 8 modules)
 }
 
 export function issueTitle(parsed) {
