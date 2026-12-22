@@ -133,6 +133,7 @@ void flat_os_fullscreen(int on) { fullscreen(on); }
 void flat_os_quit(void) { W.quit = 1; }
 int flat_os_touch(void) { return 0; }
 void crash_win_start(const char *files, const int *opt, const char *platform);   // crash_win.c
+void crash_win_keep_log(const wchar_t *files);   // crash_win.c: the last run's port.log kept
 void flat_os_crash_reports(const char *files, const int *opt) { crash_win_start(files, opt, "windows"); }
 int flat_os_has_reports(void) { return 1; }
 // the ROM set: chosen in Windows' Open dialog, copied into files/arcade as hotd.zip or hotd.7z; then the app starts
@@ -275,7 +276,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
         if (!wcscmp(argv[i], L"--vr")) want_vr = 1;
         if (!wcscmp(argv[i], L"--flat")) want_vr = 0;
     }
-    // port.log: everything the app and the game log (stderr)
+    // port.log: everything the app and the game log (stderr); the last run's kept as port.prev.log
+    crash_win_keep_log(wfiles);
     wchar_t wlog[MAX_PATH + 16];
     swprintf(wlog, MAX_PATH + 16, L"%s\\port.log", wfiles);
     _wfreopen(wlog, L"w", stderr);
