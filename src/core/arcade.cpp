@@ -1274,6 +1274,7 @@ public:
 
 private:
     void loop() {
+        plat_thread_ours(nullptr);
         std::unique_lock<std::mutex> l(mu_);
         for (;;) {
             cv_.wait(l, [this] { return busy_ || quit_; });
@@ -1536,6 +1537,7 @@ extern "C" int SDL_main(int argc, char **argv) {
             // M2_TWIN=1). The cabinet room is dark till then, and a partner is only their guns and hands; the VR
             // thread loads each once its file is there (m2_gl.c load_backdrop, load_figures).
             std::thread([images, want_cy, want_fg] {
+                plat_thread_ours(nullptr);
                 plat_thread_background();   // (below the game's thread and the VR's)
                 auto t0 = std::chrono::steady_clock::now();
                 if (want_cy) try {

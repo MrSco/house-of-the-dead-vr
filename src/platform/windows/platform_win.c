@@ -63,8 +63,23 @@ void plat_sleep_until_ns(uint64_t t) {
 
 // ---- threads
 void plat_thread_background(void) { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); }
+// (the C runtime's threads all begin in ucrtbase.dll, whoever made them: only a mark tells the game's from a DLL's)
+static __declspec(thread) int ours;
+static __declspec(thread) void *ours_fn;
+void plat_thread_ours(void *fn) {
+    ours = 1;
+    ours_fn = fn;
+    ULONG keep = 64 * 1024;            // stack left for the crash handler when the thread has overflowed its own
+    SetThreadStackGuarantee(&keep);
+}
+int plat_thread_is_ours(void **fn) { *fn = ours_fn; return ours; }   // (crash_win.c, on the crashed thread)
 struct plat_thread { HANDLE h; int (*fn)(void *); void *data; int ret; };
-static unsigned __stdcall thread_main(void *p) { plat_thread *t = p; t->ret = t->fn(t->data); return 0; }
+static unsigned __stdcall thread_main(void *p) {
+    plat_thread *t = p;
+    plat_thread_ours((void *)(uintptr_t)t->fn);
+    t->ret = t->fn(t->data);
+    return 0;
+}
 plat_thread *plat_thread_start_stack(int (*fn)(void *), void *data, size_t stack_bytes) {
     plat_thread *t = calloc(1, sizeof *t);
     if (!t) return NULL;

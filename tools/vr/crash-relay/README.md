@@ -25,7 +25,7 @@ path is included.
 | Platforms | Code | Crash handler | Build id (symbols) | Sending |
 |---|---|---|---|---|
 | Meta Quest, Steam Frame, Android phones and tablets | `src/quest/quest_report.c` (`platform` from the package: quest, frame, android) | signal handler: pc, lr, frame pointers as `libhotdvr.so+0x…` with the nearest dynamic symbol | GNU build id of `libhotdvr.so` | `HttpURLConnection` over JNI |
-| Windows, flat and PC VR | `src/platform/windows/crash_win.c` (windows, pcvr) | unhandled-exception filter, `StackWalk64`: `HOTDVR.exe+0x…` | the PDB's GUID and age | WinHTTP |
+| Windows, flat and PC VR | `src/platform/windows/crash_win.c` (windows, pcvr) | unhandled-exception filter, `StackWalk64` (when it finds no caller, `RtlVirtualUnwind`; under 4 frames, a stack scan after a `stack scan` line): `HOTDVR.exe+0x…`; whether it was the main thread, another of the game's or neither, what the thread runs (`thread-start`), the crash time (`time`), the versions of other modules in the frames (`module`) | the PDB's GUID and age | WinHTTP |
 | iPhone and iPad, Mac, Apple TV, Vision Pro | `src/platform/apple/crash_apple.m` (ios, mac, tvos, visionos) | signal handler: pc, lr, frame pointers as `<executable>+0x…` from its Mach-O header | the executable's LC_UUID | NSURLSession |
 
 The address is `REPORT_URL` in each file. `env.txt` in the app's folder: `QUEST_CRASH_URL=https://…` (another relay),
@@ -50,7 +50,8 @@ comment for the first 10 occurrences and for every build that issue has not seen
 issue body) or opens a new issue labelled `crash` and `platform:<platform>`. The signature is per binary: on Android
 the signal and the top 4 function names in `libhotdvr.so` (offsets and build ids left out, so the same crash in
 another build matches); on Windows and Apple, whose shipped binaries have no names, the fault, the top app frames'
-offsets and the build id (the digest groups those across builds). Hidden markers in the issue body
+offsets and the build id (the digest groups those across builds). With no app frame: the offsets in the module that
+crashed. Frames from a Windows stack scan, which may be stale, count only when nothing was unwound. Hidden markers in the issue body
 (`<!-- crash-sig: … -->`, `<!-- crash-occurrences: … -->`, `<!-- crash-builds: … -->`) carry the state; report text
 cannot fake them. Not configured yet, or GitHub failing: a 503, and the app keeps the report for its next start.
 

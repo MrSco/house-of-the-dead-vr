@@ -40,6 +40,7 @@ static void fail(Stream *s, const char *what, HRESULT hr) {
 }
 
 static DWORD WINAPI stream_main(void *p) {
+    plat_thread_ours((void *)(uintptr_t)stream_main);
     Stream *s = p;
     IMMDeviceEnumerator *en = NULL;
     IMMDevice *dev = NULL;

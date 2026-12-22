@@ -134,9 +134,12 @@ def parse_crash(text, family):
     else:
         fault = dict(name='?', kind='?', detail=head[:120])
     frames = []
+    scan = False   # (Windows: frames after a "stack scan" line were found on the stack, not unwound; some may be stale)
     for line in text.splitlines():
+        if line.startswith('stack scan'): scan = True
         f = re.match(r'^\s+(?:#\d+\s+)?(pc|lr|at)\s+(\S+?)\+0x([0-9a-f]+)(?:\s+\((.*)\))?\s*$', line)
-        if f: frames.append(dict(kind=f.group(1), lib=f.group(2), offset=int(f.group(3), 16), symbol='' if f.group(4) in (None, '?') else f.group(4)))
+        if f: frames.append(dict(kind=f.group(1), lib=f.group(2), offset=int(f.group(3), 16), symbol='' if f.group(4) in (None, '?') else f.group(4),
+                                 scan=scan))
     # Windows: the first frame is the fault, the rest are return addresses (StackWalk64 numbers them all "pc")
     if family == 'windows':
         for i, f in enumerate(frames): f['kind'] = 'pc' if i == 0 else 'at'
@@ -342,20 +345,22 @@ def main():
     rows = ['| # | frame | function | source |', '|---|---|---|---|']
     key = []
     for i, f in enumerate(frames):
-        where = '%s %s+0x%x' % (f['kind'], f['lib'], f['offset'])
+        where = '%s %s+0x%x%s' % (f['kind'], f['lib'], f['offset'], ' (stack scan)' if f['scan'] else '')
         got = syms.get(addr.get(i)) if i in addr else None
         if got:
             fn = ' <- '.join('`%s`' % safe(g[0]) for g in got)
             src = ' <- '.join(('[`%s:%d`](https://github.com/%s/blob/%s/%s#L%d)' % (g[1], g[2], CODE_REPO, ref, g[1], g[2])
                                if ref and g[1].startswith('src/') else '`%s:%d`' % (safe(g[1]), g[2])) for g in got)
-            key.append(got[0][0])
+            if not f['scan']: key.append(got[0][0])
         else:
             fn = '`%s`%s' % (safe(f['symbol']), '' if f['lib'] in app else ' (system)') if f['symbol'] else ('?' if f['lib'] in app else '(system)')
             src = ''
-            if f['lib'] in app and f['symbol'] and family == 'android': key.append(f['symbol'])
+            if f['lib'] in app and f['symbol'] and family == 'android' and not f['scan']: key.append(f['symbol'])
         rows.append('| %d | %s | %s | %s |' % (i, where, fn, src))
     md += ['### Frames', '', '_Innermost first; return addresses looked up one byte back, at the call. `src/` is the port '
-           '(the public repository), `gen/` the recompiled game (from the player\'s own game files: in no repository)._', '']
+           '(the public repository), `gen/` the recompiled game (from the player\'s own game files: in no repository)._'
+           + (' _"(stack scan)": a return address found on the stack when the stack could not be unwound; some may be '
+              'stale, and none count in the signature._' if any(f['scan'] for f in frames) else ''), '']
     md += rows if frames else ['(no frames in the report)']
     md.append('')
 
@@ -375,9 +380,10 @@ def main():
             for fn, path, line in syms.get(addr[i], [])[:3]:
                 if (fn, path) in seen or not path.startswith('src/'): continue
                 seen.add((fn, path))
+                stale = ' (stack scan: may be stale, not the crash point)' if frames[i]['scan'] else ''
                 then = show(code, ref, path)
                 if not then:
-                    md.append('- `%s` at `%s:%d`: not in `%s`' % (safe(fn), path, line, ref))
+                    md.append('- `%s` at `%s:%d`%s: not in `%s`' % (safe(fn), path, line, stale, ref))
                     continue
                 now = show(code, 'HEAD', path)
                 a_fn = function_at(then, fn, line)
@@ -396,8 +402,8 @@ def main():
                 state = ('moved to `%s`, ' % moved if moved else '') + (
                     'gone' if not now else 'unchanged' if then == now else
                     'function unchanged' if a_fn and b_fn and a_fn[1] == b_fn[1] else 'function changed' if a_fn and b_fn else 'file changed')
-                md.append('- `%s` at [%s:%d](https://github.com/%s/blob/%s/%s#L%d): **%s** since' % (safe(fn), path, line, CODE_REPO, ref, path, line, state))
-                if not shown:
+                md.append('- `%s` at [%s:%d](https://github.com/%s/blob/%s/%s#L%d)%s: **%s** since' % (safe(fn), path, line, CODE_REPO, ref, path, line, stale, state))
+                if not shown and not stale:
                     lines = then.splitlines()
                     lo, hi = max(1, line - 12), min(len(lines), line + 6)
                     snippet = '\n'.join('%s%5d  %s' % ('=>' if k == line else '  ', k, lines[k - 1]) for k in range(lo, hi + 1))

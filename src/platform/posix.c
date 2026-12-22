@@ -74,6 +74,7 @@ int plat_setenv(const char *name, const char *value) { return setenv(name, value
 // ---- threads and locks (pthreads)
 #include <stdlib.h>
 struct plat_thread { pthread_t t; int (*fn)(void *); void *data; int ret; };
+void plat_thread_ours(void *fn) { (void)fn; }
 static void *thread_main(void *p) { plat_thread *t = p; t->ret = t->fn(t->data); return NULL; }
 plat_thread *plat_thread_start_stack(int (*fn)(void *), void *data, size_t stack_bytes) {
     plat_thread *t = calloc(1, sizeof *t);

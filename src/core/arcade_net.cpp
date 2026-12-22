@@ -2,6 +2,7 @@
 // it; the lockstep follows netplay.c (whose bundle layout this keeps).
 #include "core/arcade_net.h"
 
+#include "platform/platform.h"
 #include "runtime/board/cabinet_controls.h"
 #include "runtime/board/game_loop.h"
 #include "runtime/board/state_pack.h"
@@ -293,6 +294,7 @@ void host_save(rt::GameLoop &game) {
     host_log("arcade online: saved the game at frame %u for the guest (%zu bytes, %.1f ms)\n", at, state->size(), ms);
     // packed beside the game (the ROM images it refers to live as long as the game)
     std::thread([state, at, dicts = game.state_dicts()] {
+        plat_thread_ours(nullptr);
         try {
             const auto t1 = std::chrono::steady_clock::now();
             const std::vector<uint8_t> packed = rt::pack_state(*state, dicts);
