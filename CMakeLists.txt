@@ -387,9 +387,9 @@ if(EXISTS ${GEN_DIR}/gen_table.cpp AND EXISTS ${TGP_GEN} AND EXISTS ${SND_GEN})
         if(MSVC)
             target_compile_definitions(arcade_core PRIVATE _CRT_SECURE_NO_WARNINGS)
         endif()
-        # What a crash report says about the build (src/platform/windows/crash_win.c, src/platform/apple/crash_apple.m):
-        # its version and commit, from the build scripts (scripts/build_info.py), on those files only (a new commit
-        # recompiles nothing else)
+        # What a crash report says about the build (src/platform/windows/crash_win.c, src/platform/apple/crash_apple.m),
+        # and which releases are newer (src/core/release_notice.c): its version and commit, from the build scripts
+        # (scripts/build_info.py), on those files only (a new commit recompiles nothing else)
         set(HOTD_BUILD_VERSION "" CACHE STRING "the app's version, for crash reports")
         set(HOTD_BUILD_COMMIT "" CACHE STRING "the commit it is built from, for crash reports")
         set(M2_BUILD_INFO_DEFS "HOTD_BUILD_VERSION=\"${HOTD_BUILD_VERSION}\";HOTD_BUILD_COMMIT=\"${HOTD_BUILD_COMMIT}\"")
@@ -506,6 +506,31 @@ add_test(NAME geo_clip COMMAND test_geo_clip)
 add_executable(test_avatar tests/app/test_avatar.cpp src/xr/quest_avatar.c)
 target_include_directories(test_avatar PRIVATE src)
 add_test(NAME avatar COMMAND test_avatar)
+
+# The desktop apps' notice of a newer version (src/core/release_notice.c), and HOTDVR.exe's settings in a folder with
+# letters outside ASCII, its Crash reports switch in both modes' files (src/core/quest_options.c). On Windows with
+# HOTDVR.exe's own manifest, and its crash reports and web request (src/platform/windows), which nothing else here builds.
+add_executable(test_release_notice tests/app/test_release_notice.cpp src/core/release_notice.c)
+target_include_directories(test_release_notice PRIVATE src src/core)
+add_test(NAME release_notice COMMAND test_release_notice)
+if(WIN32)
+    set(M2_TEST_PLATFORM src/platform/windows/platform_win.c src/flat/win/hotdvr.manifest)
+else()
+    set(M2_TEST_PLATFORM src/platform/posix.c tests/app/plat_vlog.c)
+endif()
+add_executable(test_shared_options tests/app/test_shared_options.cpp src/core/quest_options.c ${M2_TEST_PLATFORM})
+target_include_directories(test_shared_options PRIVATE src src/core)
+add_test(NAME shared_options COMMAND test_shared_options ${CMAKE_CURRENT_BINARY_DIR})
+if(MSVC)
+    add_executable(test_crash_win tests/app/test_crash_win.cpp src/platform/windows/crash_win.c src/platform/windows/release_win.c
+                   src/core/quest_options.c ${M2_TEST_PLATFORM})
+    target_include_directories(test_crash_win PRIVATE src src/core)
+    target_link_libraries(test_crash_win PRIVATE dbghelp winhttp ole32 shell32)
+    add_test(NAME crash_win COMMAND test_crash_win ${CMAKE_CURRENT_BINARY_DIR})
+    foreach(t test_release_notice test_shared_options test_crash_win)
+        target_compile_definitions(${t} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endforeach()
+endif()
 
 add_executable(test_geo_stream tests/runtime/video/test_geo_stream.cpp)
 target_include_directories(test_geo_stream PRIVATE src)

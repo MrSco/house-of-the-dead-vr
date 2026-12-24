@@ -14,7 +14,8 @@
 // looks round as a headset does (with M2_GL_ORDER=0, the headset's depth: the app's own is the arcade's order;
 // FLAT_TEST_NEARFAR=1.818,9091 its depth planes, the Quest's); M2_TEST_RESTART_AT=frame presses RESTART then
 // (arcade.cpp); FLAT_TEST_UPDATE=state|offered|-|message|tests|installed shows the SYSTEM tab's update line with
-// that status (flat_menu.c; the Quest's updater, docs/vr.md).
+// that status (flat_menu.c; tests - for the desktop apps' notice, 0 or 1 for the Quest's updater, docs/vr.md);
+// HOTD_UPDATE_VERSION and HOTD_UPDATE_URL (the desktop apps' check: release_notice.h).
 #include "flat.h"
 #include "platform/platform.h"
 #include "quest.h"
@@ -24,6 +25,9 @@
 #include "voice.h"
 #include "m2_vr.h"
 #include "online.h"
+#ifdef HOTD_RELEASE_NOTICE
+#include "release_notice.h"
+#endif
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,7 +40,7 @@ int SDL_main(int argc, char **argv);   // the game thread (arcade.cpp)
 
 // what the shared code asks of a shell
 volatile int arcade_reload_step;       // the VR app's reload gestures: none here
-static char files[600];
+static char files[800];                // (UTF-8: a path of Windows' 260 characters fits)
 const char *quest_files_dir(void) { return files; }
 
 static struct {
@@ -85,10 +89,13 @@ void flat_opt_set(int o, int v) {
     if (v > qopt_defs[o].max) v = qopt_defs[o].max;
     if (A.opt[o] == v) return;
     A.opt[o] = v;
+#ifdef _WIN32
+    if (o == QOPT_CRASH_REPORTS) A.opt[o] = qoptions_shared_set(files, o, v);   // (one switch, flat and in VR)
+#endif
     apply_options();
     if (o == QOPT_FULLSCREEN) flat_os_fullscreen(v);
     if (o == QOPT_ICLOUD) hotd_cloud_set_sync(v);
-    char p[700];
+    char p[900];
     snprintf(p, sizeof p, "%s/options.cfg", files);
     qoptions_save(p, A.opt);
 }
@@ -97,7 +104,7 @@ int flat_app_restart_requested(void) { return A.restart; }
 // ---------------------------------------------------------------- the game thread
 static int game_main(void *arg) {
     (void)arg;
-    char game[700], save[700];
+    char game[900], save[900];
     snprintf(game, sizeof game, "%s/arcade", files);
     snprintf(save, sizeof save, "%s/save", files);
     // online play (and QUEST_FRESH_SAVE=1, the determinism tests): every player's game starts from the same files, so
@@ -113,7 +120,7 @@ static int game_main(void *arg) {
     const int r = SDL_main(3, argv);
     LOGI("game returned %d", r);
     if (r) {
-        char msg[1600];
+        char msg[2600];
         snprintf(msg, sizeof msg,
                  "The game did not start (exit code %d).\n\nYour ROM set belongs in\n%s\n\n"
                  "(hotd.zip or hotd.7z, MAME's set, Revision A).\n\nport.log in %s has the details.", r, game, files);
@@ -138,7 +145,7 @@ int flat_app_start(const char *files_dir) {
     extern int arcade_flat;
     arcade_flat = 1;                        // (arcade.cpp: no cabinet room, so no courtyard for it)
     snprintf(files, sizeof files, "%s", files_dir);
-    char p[700];
+    char p[900];
     plat_mkdir(files);
     snprintf(p, sizeof p, "%s/arcade", files); plat_mkdir(p);
     snprintf(p, sizeof p, "%s/save", files); plat_mkdir(p);
@@ -166,6 +173,9 @@ int flat_app_start(const char *files_dir) {
         for (int o = 0; o < QOPT_COUNT; o++)   // the front end's defaults (flat_app_default)
             if (def_set[o] && !strstr(t, qopt_defs[o].key)) A.opt[o] = def_opt[o];
     }
+#ifdef _WIN32
+    A.opt[QOPT_CRASH_REPORTS] = qoptions_shared_on(files, QOPT_CRASH_REPORTS);
+#endif
     flat_os_crash_reports(files, A.opt);   // (a crash of the last run: reported before this run's port.log)
     // online co-op (src/net/online.c): this run may be the restart into an online game (online-session.cfg), whose
     // game starts from fresh saves (game_main); voice chat beside it
@@ -178,6 +188,9 @@ int flat_app_start(const char *files_dir) {
         return 0;
     }
     A.game_started = 1;
+#ifdef HOTD_RELEASE_NOTICE
+    release_notice_start(0);                // (a newer version: the SYSTEM tab says so)
+#endif
     return 1;
 }
 

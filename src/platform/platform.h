@@ -74,7 +74,8 @@ int plat_mic_open(int rate, plat_mic_push push);   // 1: on (at `rate` or anothe
 void plat_mic_close(void);
 int plat_mic_failed(void);         // 1 once the stream has failed: close it, open it again later
 
-// ---- files (UTF-8 paths)
+// ---- files (UTF-8 paths; the C library's fopen, remove and rename and C++'s streams take them as well, on Windows
+// because of src/flat/win/hotdvr.manifest)
 int plat_exists(const char *path);                                  // 1 when the path names a file or a folder
 int plat_file_info(const char *path, uint64_t *size, int64_t *mtime); // 0, or -1 when there is none
 int plat_mkdir(const char *path);                                   // 0, or -1 (also when it is there already)

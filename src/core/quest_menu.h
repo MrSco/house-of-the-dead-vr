@@ -23,7 +23,9 @@ typedef struct QMenuHost {
     bool reports;                        // ...that sends crash reports (the SYSTEM tab's row)
     bool local_p2;                       // ...with a player 2 here now (online drops them: the ONLINE tab says so)
     // the app's updates from the project's GitHub releases (the SYSTEM tab; quest_xr.c: Updater.java's status line,
-    // "state \t offered \t - \t message \t test builds 0/1 \t installed"; NULL: no updater in this app)
+    // "state \t offered \t - \t message \t test builds 0/1 \t installed"; NULL: no updater in this app).
+    // The desktop apps only say that a newer version is out (release_notice.h): their line has "-" for the test builds,
+    // and "update" opens the release's page in the browser
     const char *update;
     void (*update_cmd)(const char *cmd); // "check", "update", "testbuilds:0" / "testbuilds:1"
     // HOTDVR.exe (the PC, flat or in a headset): the SYSTEM tab's button to the other mode (QACT_PC_SWITCH: the app

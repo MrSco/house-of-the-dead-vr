@@ -21,9 +21,12 @@ it, and no file paths outside the app's folder (unless a test setting has one); 
 the log are removed. It goes to this project's server (hotdvr.roccojuliano.com), which files it in a private GitHub
 repository that only the developer can read. The server sees your IP address, as any internet service does, and uses
 it only to limit how many reports one address sends; it doesn't keep it. The SYSTEM tab's Crash reports switch turns
-this off; then nothing is sent. On Windows, off in either flat or VR is off in both.
+this off; then nothing is sent. On Windows it is one switch for the screen and VR.
 
-**Updates (Quest and Steam Frame).** The app asks GitHub for this project's list of releases when it starts, and
-downloads an update only when you choose to. GitHub sees that request as it sees any visit.
+**Updates (Quest, Steam Frame, Windows and PC VR, Mac).** The app asks GitHub for this project's list of releases when
+it starts, and when you press CHECK FOR UPDATES in the SYSTEM tab. On Quest and Steam Frame it downloads an update only
+when you choose to. On Windows and the Mac it downloads nothing: it says that a newer version is out, and its button
+opens the release's page in your browser. GitHub sees your IP address and the app's version, as it sees any visit. The
+other apps don't ask.
 
 Questions: open an issue at https://github.com/MrSco/house-of-the-dead-vr/issues.

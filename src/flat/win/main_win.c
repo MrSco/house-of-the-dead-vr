@@ -287,6 +287,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     char files[MAX_PATH * 3];
     utf8(wfiles, files, sizeof files);
     timeBeginPeriod(1);
+    // (hotdvr.manifest: the shared code's fopen and the like take UTF-8 paths. Older Windows doesn't know the setting)
+    if (GetACP() != CP_UTF8)
+        LOGE("ANSI code page %u, not UTF-8 (Windows 10 1903 or later is needed for it): the app's folder must have only "
+             "ASCII letters in its path", GetACP());
 
     {   // VR or the screen. VR needs the ROM set first: without it the screen asks for it, then starts again
         wchar_t z[MAX_PATH + 32], s7[MAX_PATH + 32];

@@ -46,14 +46,15 @@ set(M2_FLAT_C
     src/core/host_sdl.c src/core/voice.c src/core/voice_dsp.c src/core/m2_gl.c
     src/core/quest_menu.c src/core/quest_canvas.c src/core/quest_options.c
     src/platform/windows/platform_win.c src/platform/windows/audio_win.c src/platform/windows/gl_win.c
-    src/platform/windows/crash_win.c
+    src/platform/windows/crash_win.c src/core/release_notice.c src/platform/windows/release_win.c
     src/xr/xr_shell.c src/xr/xr_win.c src/xr/quest_gun.c src/xr/quest_hand.c src/xr/quest_cabinet.c src/xr/quest_avatar.c)
-add_executable(hotdvr WIN32 ${M2_FLAT_C} ${M2_NET_C} src/flat/win/hotdvr.rc)   # (.rc: its icon)
-set_source_files_properties(src/platform/windows/crash_win.c PROPERTIES COMPILE_DEFINITIONS "${M2_BUILD_INFO_DEFS}")
+# (.rc: its icon; .manifest: its char paths are UTF-8, merged by CMake with the linker's own manifest)
+add_executable(hotdvr WIN32 ${M2_FLAT_C} ${M2_NET_C} src/flat/win/hotdvr.rc src/flat/win/hotdvr.manifest)
+set_source_files_properties(src/platform/windows/crash_win.c src/core/release_notice.c PROPERTIES COMPILE_DEFINITIONS "${M2_BUILD_INFO_DEFS}")
 set_target_properties(hotdvr PROPERTIES OUTPUT_NAME HOTDVR C_STANDARD 11)
 target_include_directories(hotdvr PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/core ${CMAKE_SOURCE_DIR}/src/xr
                            ${M2_NET_SRC} ${M2_QUEST_SDL2} ${M2_OPENXR_WIN}/include)
-target_compile_definitions(hotdvr PRIVATE HOTD_ARCADE HOTD_VOICE _CRT_SECURE_NO_WARNINGS)
+target_compile_definitions(hotdvr PRIVATE HOTD_ARCADE HOTD_VOICE HOTD_RELEASE_NOTICE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(hotdvr PRIVATE arcade_core runtime opus m2_speexdsp m2_rnnoise ws2_32 opengl32 ole32 winmm iphlpapi
                       dbghelp winhttp ${M2_OPENXR_WIN}/lib/openxr_loader.lib)
 if(MSVC)

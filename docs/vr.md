@@ -187,7 +187,18 @@ pre-release, tag vX.Y.Z-test.N, versionName X.Y.Z-test.N and a higher versionCod
 lower one), its APK house-of-the-dead-vr-X.Y.Z-test.N.apk. All signed with the release key: another key's APK is
 refused before the installer sees it. Tests: tools/updater_test (UpdateVersion on a desktop JVM); QUEST_TEST_UPDATE=
 seconds in env.txt presses UPDATE (a build whose versionName is set back sees the latest release as an update);
-FLAT_TEST_UPDATE shows the SYSTEM tab's line in the Windows app with a given status.
+FLAT_TEST_UPDATE shows the SYSTEM tab's line in the Windows and Mac apps with a given status.
+
+The desktop apps (HOTDVR.exe, flat and in a headset; the Mac app) have a notice instead of an updater
+(src/core/release_notice.c, compiled in with HOTD_RELEASE_NOTICE): one look a launch at the same list on a thread of its
+own, in UpdateVersion's order, for the newest official release (no draft, no pre-release; no TEST BUILDS) with a file
+ending in `-windows-x64.zip` or `-mac.zip`. The SYSTEM tab then has the dot and GET vX, which opens the release's page in
+the browser (platform/windows/release_win.c, platform/apple/release_mac.m); nothing is downloaded. In a headset the
+browser opens on the PC's own screen, and the menu says so. The launch's look says nothing when it fails (offline;
+port.log has why); CHECK FOR UPDATES does. Neither the start nor the quit waits for it. The iPhone, Apple TV and Vision
+Pro apps have none (TestFlight updates them), nor does the Android phone app. Tests: `ctest -R release_notice`;
+env.txt's HOTD_UPDATE_VERSION=0.8.0 makes the app take itself for that version, HOTD_UPDATE_URL asks another address
+(one that doesn't answer: offline).
 
 ## The cabinet room
 

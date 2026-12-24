@@ -67,8 +67,8 @@ Captured on a Quest 3. Hold the gun hand's thumbstick click to switch between th
   hit; an iPhone or Android phone does too while you play by touch. A DualSense's right trigger resists and snaps like
   a gun's trigger, firing once you pull through the snap, and its left clicks for a reload; an Xbox pad's trigger
   motors buzz on each shot (Windows, Mac, iPhone, iPad, Apple TV).
-- **Updates in the app.** The Quest, Steam Frame and Android apps look for a new release when they start and install
-  it from the menu.
+- **Updates in the app.** The Quest and Steam Frame apps look for a new release when they start and install it from the
+  menu; the Windows and Mac apps say when one is out and open its page.
 
 ## How it works
 
@@ -141,10 +141,12 @@ it on a phone or computer on the same network and send it the ROM set.
 Online play is on the menu's ONLINE tab, and any platform can join any other; the game browser shows each game's
 platform. The VR menu's CONTROLS button lists every control, as your settings make them.
 
-**Updates:** the Quest, Steam Frame and Android apps look for one when they start, and the menu's SYSTEM tab shows it
+**Updates:** the Quest and Steam Frame apps look for one when they start, and the menu's SYSTEM tab shows it
 (UPDATE TO ...). It downloads the new APK, checks it and hands it to the installer; your ROM set, settings and saves
 are kept. TEST BUILDS on that tab offers pre-release test builds too. The first update asks you to let the app
-"Install unknown apps". On Windows and the Mac, unzip the new release over the old one (the `files` folder is kept).
+"Install unknown apps". The Windows and Mac apps look too, and the SYSTEM tab's GET button opens the new version's page
+in your browser (from a headset: on the PC's screen). Quit the game, then unzip the new release over the old one (the
+`files` folder is kept). On an Android phone, install the new release's APK over the old one.
 
 ### Controls in VR
 
