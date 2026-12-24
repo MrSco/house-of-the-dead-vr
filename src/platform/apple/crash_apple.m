@@ -92,7 +92,7 @@ static void find_app(void) {
 
 // ---------------------------------------------------------------- the crash -> crash.txt
 static int crash_fd = -1;
-static char crash_head[96];   // "  build-id <uuid>\n"
+static char crash_head[200];   // "  build-id <uuid>\n  app-build <version> <commit> <platform>\n"
 static void crash_put(const char *s) { if (crash_fd >= 0 && write(crash_fd, s, strlen(s)) < 0) {} }
 // a return address without its pointer authentication code (the system's arm64e frames sign theirs): XPACLRI, a
 // no-op on hardware without it
@@ -160,7 +160,10 @@ static void crash_handler(void) {
     char p[1100];
     snprintf(p, sizeof p, "%s/crash.txt", files_dir);
     crash_fd = open(p, O_WRONLY | O_CREAT | O_APPEND, 0660);
-    snprintf(crash_head, sizeof crash_head, "  build-id %s\n", build_id);
+    // (its version too: the next start, which sends the report, may be another version's)
+    NSString *ver = NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"];
+    const char *v = HOTD_BUILD_VERSION[0] ? HOTD_BUILD_VERSION : ver.length ? ver.UTF8String : "?";
+    snprintf(crash_head, sizeof crash_head, "  build-id %s\n  app-build %.40s %.60s %s\n", build_id, v, HOTD_BUILD_COMMIT[0] ? HOTD_BUILD_COMMIT : "?", CRASH_PLATFORM);
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
     sa.sa_sigaction = on_crash;

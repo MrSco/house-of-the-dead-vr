@@ -3,7 +3,8 @@
 //  - The crash: an unhandled exception's handler appends to crash.txt in the files folder: "crash: " and the
 //    exception, the faulting address as module+offset, the thread and whether it is the game's; "time" (UTC);
 //    "thread-start" (the module+offset of what the thread runs; for a thread not the game's, where Windows started it:
-//    ucrtbase.dll for any made with the C runtime); the build id; the stack as module+offset frames (dbghelp's
+//    ucrtbase.dll for any made with the C runtime); the build id; "app-build" (version, commit, platform: the next
+//    start may be another version's, or flat after VR); the stack as module+offset frames (dbghelp's
 //    StackWalk64 on the exception's context; when that gives no more than the crash point, the unwinder's own walk;
 //    with under 4 frames, a "stack scan" of return addresses after them); then "module <name> <file version>" for each
 //    other module in those lines. Each step that could fault is guarded: the report goes on without it. Nothing is
@@ -231,7 +232,8 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *ep) {
     put(f, line);
     const DWORD64 start = ours_fn ? (DWORD64)(uintptr_t)ours_fn : thread_start();
     if (start) { put(f, "thread-start "); where(f, start); put(f, "\r\n"); }
-    snprintf(line, sizeof line, "build-id %s\r\nbacktrace:\r\n", crash_win_build_id());
+    snprintf(line, sizeof line, "build-id %s\r\napp-build %s %s %s\r\nbacktrace:\r\n", crash_win_build_id(), *HOTD_BUILD_VERSION ? HOTD_BUILD_VERSION : "?",
+             *HOTD_BUILD_COMMIT ? HOTD_BUILD_COMMIT : "?", platform_name);
     put(f, line);
     // the stack, from the exception's context: dbghelp's walker; when it finds no caller (code it cannot unwind, as in
     // another vendor's DLL), the crash point and the unwinder's own walk; with few frames, a stack scan too

@@ -478,7 +478,7 @@ static void close_app(const char *why) {
     LOGI("closing: %s", why);
     xr_quit();
     fflush(NULL);
-    _exit(0);   // (the game thread can't be stopped from outside; its saves are written as it goes)
+    _exit(0);   // (xr_quit waited for the game's last save; its thread may still run, loading a ROM set)
 }
 
 // the shell's frame (xr_host_frame), and what this host does round it each frame: the sound's output stream, online

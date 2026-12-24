@@ -51,7 +51,9 @@ issue body) or opens a new issue labelled `crash` and `platform:<platform>`. The
 the signal and the top 4 function names in `libhotdvr.so` (offsets and build ids left out, so the same crash in
 another build matches); on Windows and Apple, whose shipped binaries have no names, the fault, the top app frames'
 offsets and the build id (the digest groups those across builds). With no app frame: the offsets in the module that
-crashed. Frames from a Windows stack scan, which may be stale, count only when nothing was unwound. Hidden markers in the issue body
+crashed. The version, commit and platform are the crashed run's, from the handler's `app-build` line in `crash.txt`: the
+start that sends the report may be a newer version, or flat after PC VR. Builds to 0.8.2 write no such line: when the
+sender's build id differs, the version is given as `?`. Frames from a Windows stack scan, which may be stale, count only when nothing was unwound. Hidden markers in the issue body
 (`<!-- crash-sig: … -->`, `<!-- crash-occurrences: … -->`, `<!-- crash-builds: … -->`) carry the state; report text
 cannot fake them. Not configured yet, or GitHub failing: a 503, and the app keeps the report for its next start.
 

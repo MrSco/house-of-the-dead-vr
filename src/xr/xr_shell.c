@@ -143,7 +143,7 @@ static float scr_w = 2.0f, scr_h = 1.5f, scr_y = -0.05f, scr_z = -2.4f;
 
 static struct {
     char files[512];
-    volatile int exit_requested, game_done, game_failed, game_tid;
+    volatile int exit_requested, game_started, game_done, game_failed, game_tid;
     int sc_w, sc_h;                      // the eyes' pictures
     XrAction a_fire, a_reload, a_back, a_skip, a_menu, a_mode, a_stick; XrPath hand[2];
 #if XR_OPENXR
@@ -424,7 +424,8 @@ static int game_main(void *arg) {
 }
 static void start_game(void) {
     // (recompiled code nests deeply on the host stack)
-    if (!plat_thread_start_stack(game_main, NULL, (size_t)64 << 20)) { LOGE("cannot start the game thread"); S.exit_requested = 1; }
+    if (!plat_thread_start_stack(game_main, NULL, (size_t)64 << 20)) { LOGE("cannot start the game thread"); S.exit_requested = 1; return; }
+    S.game_started = 1;
 }
 void xr_start(void) {
     char why[200];
@@ -3741,8 +3742,14 @@ void xr_menu_toggle(void) {
 }
 void xr_quit(void) {
     online_quit();                          // the partner hears us go at once (else they wait out a timeout)
-    // The audio stream stops first: its callback thread would run on into what exit()'s destructors tear down (a
-    // crash on every quit, "pthread_mutex_lock called on a destroyed mutex"); the host then ends the process without
-    // them, as the game thread cannot be stopped from outside and is still running; its saves are written as it goes.
+    // the game ends its loop at once and writes changed settings and scores: waited for, as flat_app_quit does (1 s at
+    // most: RestartActivity ends the process after 1.5 s)
+    quest_quit();
+    const uint64_t until = plat_now_ns() + 1000000000ull;
+    while (S.game_started && !S.game_done && !S.game_failed && plat_now_ns() < until) plat_sleep_until_ns(plat_now_ns() + 5000000);
+    if (S.game_started && !S.game_done && !S.game_failed) LOGI("quit: the game thread is still running");
+    // Then the audio stream: its callback thread would run on into what exit()'s destructors tear down (a crash on
+    // every quit, "pthread_mutex_lock called on a destroyed mutex"); the host then ends the process without them, as
+    // the game thread may still be running (loading a ROM set).
     quest_audio_shutdown();
 }
