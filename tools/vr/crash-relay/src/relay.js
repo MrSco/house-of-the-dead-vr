@@ -143,7 +143,8 @@ export function crashedBuild(r, app) {
 export const signalName = (n, family = 'android') => (family === 'apple' ? APPLE_SIGNALS : SIGNALS)[n] || 'signal ' + n;
 // the fault: a signal's name, or a Windows exception ("access violation 0xC0000005")
 export const faultName = (p) => (p.exception ? `${p.exception} ${p.code}` : signalName(p.signal, p.family));
-const frameName = (f, byOffset) => (f.lib ? f.lib.replace(/\.so$/, '') + (byOffset ? '+0x' + f.offset : ':' + (f.symbol || '?')) : '?');
+const known = (f) => f.lib && f.lib !== '?';   // (Windows writes "?+0x<address>" outside any module: another address each run)
+const frameName = (f, byOffset) => (known(f) ? f.lib.replace(/\.so$/, '') + (byOffset ? '+0x' + f.offset : ':' + (f.symbol || '?')) : '?');
 
 // The frames a signature is made of: up to 4 in the app's binary (by name where the handler knows names: offsets
 // change with every build; else by offset), else (no app frame) the first 4 of any kind. Repeats in a row count once.
@@ -154,7 +155,7 @@ export function keyFrames(frames, platform = 'quest') {
   const unwound = frames.filter((f) => !f.scan);
   if (unwound.length) frames = unwound;
   const app = frames.filter((f) => APP_BINARIES[p.family].includes(f.lib) && (f.symbol || !p.names));
-  const crashed = frames.find((f) => f.lib)?.lib;
+  const crashed = frames.find(known)?.lib;
   const pick = (app.length ? app : frames).map((f) => frameName(f, !p.names && (app.length > 0 || (!f.symbol && f.lib === crashed))));
   return pick.filter((n, i) => i === 0 || n !== pick[i - 1]).slice(0, 4);
 }

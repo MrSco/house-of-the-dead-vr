@@ -280,8 +280,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     crash_win_keep_log(wfiles);
     wchar_t wlog[MAX_PATH + 16];
     swprintf(wlog, MAX_PATH + 16, L"%s\\port.log", wfiles);
-    _wfreopen(wlog, L"w", stderr);
-    _wfreopen(wlog, L"a", stdout);
+    // (another program holds it for itself: no log, but streams that can be written to, or the C runtime ends the app)
+    if (!_wfreopen(wlog, L"w", stderr)) _wfreopen(L"NUL", L"w", stderr);
+    if (!_wfreopen(wlog, L"a", stdout)) _wfreopen(L"NUL", L"w", stdout);
     setvbuf(stdout, NULL, _IONBF, 0);
     char files[MAX_PATH * 3];
     utf8(wfiles, files, sizeof files);

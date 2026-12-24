@@ -1460,6 +1460,8 @@ extern "C" int SDL_main(int argc, char **argv) {
     const std::string game_dir = argc > 1 ? argv[1] : ".", save_dir = argc > 2 ? argv[2] : ".";
     update_gamma();
     std::unique_ptr<rt::GameLoop> game;
+    // (after the game: it goes first. A host quitting just as a guest joined: the state for them is still being packed)
+    struct Packing { ~Packing() { arcade_net::finish_packing(); } } packing;
     // a message in place of the game until the app is closed (returning would end the app at once)
     auto stay_on = [](const std::string &msg) {
         quest_show_message(msg.c_str());

@@ -51,6 +51,7 @@ static char files_dir[600];
 static const char *platform_name = "windows";
 static char build_id[64];
 static wchar_t crash_path[MAX_PATH];
+static int log_kept;   // port.prev.log is the last run's (crash_win_keep_log)
 
 // ---------------------------------------------------------------- the build id: the PDB's GUID and age
 const char *crash_win_build_id(void) {
@@ -87,14 +88,21 @@ static HMODULE module_of(DWORD64 pc) {
         return NULL;
     return m;
 }
+// a module's file name without its folder; 0: gone since (another thread unloaded it)
+static int module_name(HMODULE m, char *out, size_t n) {
+    char full[MAX_PATH];
+    const DWORD len = GetModuleFileNameA(m, full, sizeof full);
+    if (!len) return 0;
+    full[sizeof full - 1] = 0;
+    const char *slash = strrchr(full, '\\');
+    snprintf(out, n, "%s", slash ? slash + 1 : full);
+    return 1;
+}
 static void where(HANDLE f, DWORD64 pc) {
     HMODULE m = module_of(pc);
     char line[400], name[MAX_PATH] = "?";
+    if (m && !module_name(m, name, sizeof name)) m = NULL;
     if (m) {
-        char full[MAX_PATH];
-        GetModuleFileNameA(m, full, sizeof full);
-        const char *slash = strrchr(full, '\\');
-        snprintf(name, sizeof name, "%s", slash ? slash + 1 : full);
         int known = m == GetModuleHandleW(NULL);
         for (int i = 0; i < n_seen_mods && !known; i++) known = seen_mods[i] == m;
         if (!known && n_seen_mods < (int)(sizeof seen_mods / sizeof *seen_mods)) seen_mods[n_seen_mods++] = m;
@@ -244,10 +252,9 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *ep) {
     if (n < 4) stack_scan(f, ctx->Rsp, n);
     // the versions of the other modules in the frames (another vendor's runtime: which build of it)
     for (int i = 0; i < n_seen_mods; i++) {
-        char full[MAX_PATH], v[48];
-        GetModuleFileNameA(seen_mods[i], full, sizeof full);
-        const char *slash = strrchr(full, '\\');
-        snprintf(line, sizeof line, "module %s %s\r\n", slash ? slash + 1 : full, module_version(seen_mods[i], v, sizeof v) ? v : "(no version)");
+        char name[MAX_PATH], v[48];
+        if (!module_name(seen_mods[i], name, sizeof name)) continue;
+        snprintf(line, sizeof line, "module %s %s\r\n", name, module_version(seen_mods[i], v, sizeof v) ? v : "(no version)");
         put(f, line);
     }
     CloseHandle(f);
@@ -335,7 +342,7 @@ static void collect(const int *opt) {
     if (tl) sscanf(tl + 6, "%20[0-9T:Z-]", crashed_at);
     if (strlen(crashed_at) != 20) crashed_at[0] = 0;
     snprintf(p, sizeof p, "%s/port.prev.log", files_dir);   // (the crashed run's: crash_win_keep_log)
-    char *log = read_tail(p, REPORT_LOG_LINES, REPORT_LOG_MAX);
+    char *log = log_kept ? read_tail(p, REPORT_LOG_LINES, REPORT_LOG_MAX) : NULL;   // (else an older run's: none sent)
     scrub(c);
     if (log) scrub(log);
     // the Windows version (RtlGetVersion: GetVersionEx is shimmed) and the machine
@@ -487,12 +494,13 @@ static int crash_test(void *arg) {
 }
 
 // Before the front end opens this run's port.log: the last run's becomes port.prev.log (what a crash report sends).
-// Copied when it cannot be renamed: the crashed process may still hold it (Windows' error dialog open).
+// Copied when it cannot be renamed: the crashed process may still hold it (Windows' error dialog open). When neither
+// works, a report goes without a log.
 void crash_win_keep_log(const wchar_t *files) {
     wchar_t a[MAX_PATH + 32], b[MAX_PATH + 32];
     swprintf(a, MAX_PATH + 32, L"%s\\port.log", files);
     swprintf(b, MAX_PATH + 32, L"%s\\port.prev.log", files);
-    if (!MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING)) CopyFileW(a, b, FALSE);
+    log_kept = MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING) || CopyFileW(a, b, FALSE);
 }
 
 // At start (platform: "windows" flat, "pcvr" in a headset; the files folder made, env.txt and the settings read, the last run's log kept):

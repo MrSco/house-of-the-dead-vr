@@ -230,6 +230,14 @@ test('Windows: frames from a stack scan are marked and kept out of the signature
   assert.deepEqual(keyFrames(p.frames.filter((f) => f.scan), 'pcvr'), ['HOTDVR.exe+0x41a2c0']);
 });
 
+test('Windows: an address outside any module does not split the signature', async () => {
+  const text = (a) => `crash: access violation (0xC0000005), running 0x${a} at ?+0x${a}, thread 5 (not one of the game's threads)\n` +
+    `build-id ${'AB'.repeat(16)}1\nbacktrace:\n  #00 pc ?+0x${a}\n  #01 pc other.dll+0x1234\n`;
+  const a = parseCrash(text('7ff812340000'), 'pcvr'), b = parseCrash(text('1f0a5550010'), 'pcvr');
+  assert.deepEqual(keyFrames(a.frames, 'pcvr'), ['?', 'other.dll+0x1234']);
+  assert.equal(await crashSignature(a), await crashSignature(b));
+});
+
 test('Windows: what is filed keeps the module versions (not addresses) and the longest report whole', async () => {
   const modules = Array.from({ length: 8 }, (_, i) => `module m${i}.dll 1.34.7.${i}`);
   const text = fixture('windows-scan.txt').replace(/stack scan[\s\S]*$/, '') +
