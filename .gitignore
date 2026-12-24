@@ -55,6 +55,8 @@ build/
 build-*/
 # One folder per game (scripts/games.py): recompilation, desktop and Vita builds.
 build_*/
+# (links to another drive: scripts/build_folders.py)
+/build_*
 cmake-build-*/
 CMakeCache.txt
 CMakeFiles/

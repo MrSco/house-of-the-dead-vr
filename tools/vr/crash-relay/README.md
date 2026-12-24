@@ -67,8 +67,8 @@ Every build's symbols are assets of the release `crash-symbols` in the private r
 | Windows | `build_windows.py`: `build_windows/symbols/<id>/HOTDVR.pdb` and `HOTDVR.exe` | `HOTDVR-<id>.pdb.gz`, `HOTDVR-<id>.exe.gz` (llvm-symbolizer reads the PDB through the exe) |
 | Apple | on the Mac: the Mac app's dSYM (`cmake/flat_apple.cmake`), Xcode's builds and the TestFlight archives (`$HOTD_ARCHIVES`) | `<executable>-<uuid>.dwarf.gz` (the dSYM's DWARF file; `scripts/apple_symbols.py` collects them) |
 
-`python scripts/quest_tools.py symbols [--apple]` uploads whatever is not there yet (`--apple` first fetches the Mac's,
-`HOTD_MAC`); `scripts/release.py` runs it on every release (with `--apple` when it builds or uploads Apple apps). The
+`python scripts/quest_tools.py symbols [--apple]` uploads whatever is not there yet (`--apple`: the Mac's
+too, from a PC over ssh, `HOTD_MAC`); `scripts/release.py` runs it on every release (with `--apple` when it builds or uploads Apple apps). The
 command refuses a repository that is not private: the symbols are made from the game. The Apple builds compile with
 line tables (`scripts/build_info.py`) so their dSYMs give file:line; dSYMs made before that (0.6.0 and older) give
 function names only, and the 0.6.0 Mac app (unstripped) is its own symbol file.

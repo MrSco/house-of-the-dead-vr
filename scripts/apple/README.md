@@ -1,7 +1,7 @@
 # Mac helpers: TestFlight, dev installs, test runs
 
 Shell scripts for the Mac that builds the Apple apps (`docs/platforms.md`: P3, P5, Apple TV). Each builds from a
-checkout `scripts/apple_sync.py` made (`--dest src/<any folder>`): `-C DIR`, or the current folder, or else the
+checkout on the Mac, or a copy `scripts/apple_sync.py` made from a PC (`--dest src/<any folder>`): `-C DIR`, or the current folder, or else the
 checkout the script is in. Run them with `bash` (a synced copy may not keep the execute bit):
 
 | Script | What it does |
@@ -18,7 +18,7 @@ checkout the script is in. Run them with `bash` (a synced copy may not keep the 
 password file), screen locked or not. Only the build in `dev-install.sh` (Xcode's automatic signing for a device) goes
 through `desktop.sh` by itself over ssh; for that the Mac's user must be logged in at the desktop, screen unlocked.
 
-    # on the PC
+    # from a PC (on the Mac: the commands in the quotes, in the checkout)
     python scripts/apple_sync.py --dest src/house-of-the-dead-vr
     ssh $HOTD_MAC 'cd ~/src/house-of-the-dead-vr && bash scripts/apple/testflight.sh tvos next'
     ssh $HOTD_MAC 'cd ~/src/house-of-the-dead-vr && bash scripts/apple/testflight.sh tvos 12 --upload'

@@ -56,12 +56,14 @@ def main():
     ap.add_argument('--archive', metavar='BUILD', help='the App Store archive and .ipa with this build number')
     ap.add_argument('--upload', action='store_true', help='with --archive: send it to TestFlight')
     a = ap.parse_args()
+    import build_folders
+    build_folders.use()
     env = dict(os.environ)
     env['PATH'] = '/opt/homebrew/bin:/usr/local/bin:' + env.get('PATH', '')
     angle = env.setdefault('ANGLE_DIR', os.path.expanduser('~/angle'))
     if not os.path.isdir(os.path.join(angle, 'xcframeworks-tvos')): sys.exit('build_tvos: no ANGLE Apple TV slices in %s/xcframeworks-tvos' % angle)
     gen = os.path.join(ROOT, 'build_houseofthedead', 'recomp', SET, 'gen')
-    if not os.path.isdir(gen): sys.exit('build_tvos: no generated code (python scripts/apple_sync.py, from the PC)')
+    if not os.path.isdir(gen): sys.exit('build_tvos: no generated code (scripts/recompile.py --game houseofthedead here, or scripts/apple_sync.py from a PC)')
     libs = os.path.join(ROOT, 'build_tvos')
     bdir = os.path.join(libs, a.slice)
     sdk = 'appletvsimulator' if a.slice == 'simulator' else 'appletvos'

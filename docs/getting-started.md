@@ -74,11 +74,18 @@ It builds `build_windows/HOTDVR.exe` with Visual Studio's MSVC (strict floating 
 as the Quest, bit for bit) and starts it. Its files folder, with the ROM set in `files/arcade/`, is beside the exe.
 `--zip` makes the zip to hand out, with `SDL3.dll` for game pads.
 
-**iPhone, iPad and the Mac:** on the PC, send the checkout, the generated code and the fetched libraries to the Mac:
+On a Mac, `python3 scripts/build_windows.py --zip` builds the same thing in a Windows virtual machine: Parallels
+Desktop Pro with Windows 11 and `setup.ps1`'s tools in it, and a user signed in. The script starts and stops it, and
+brings `HOTDVR.exe`, the zip and the symbols back into `build_windows/`. With several Windows machines, `HOTD_WIN_VM`
+names the one to use. Other projects can use the same one: a lock keeps it to one build at a time
+(`scripts/windows_vm.py`).
+
+**iPhone, iPad and the Mac:** a checkout on the Mac with the code recompiled there (step 3) builds as it is. From a PC,
+send the checkout, the generated code and the fetched libraries to the Mac first:
 
     python scripts/apple_sync.py --host you@your-mac
 
-Then, on the Mac, in the copy it made (`~/src/house-of-the-dead-vr` by default):
+Then, on the Mac, in its checkout or in that copy (`~/src/house-of-the-dead-vr` by default):
 
     python3 scripts/build_apple.py simulator --app     # the iOS Simulator
     python3 scripts/build_apple.py device --ipa        # an unsigned IPA for SideStore
@@ -88,6 +95,9 @@ Apple TV and Vision Pro build the same way (`scripts/build_tvos.py`, `scripts/bu
 installs on a paired Apple TV, signed with your own account, go through `scripts/apple/` (its README.md lists the
 settings file the scripts read: nothing of the account is kept in the repository).
 
+**The build folders on another drive:** `python scripts/build_folders.py --to DIR` puts every checkout's `build_*/` there
+(it moves the ones there are, and leaves links), from then on by itself.
+
 ## 5. Check crossplay
 
 Online play is a lockstep: every app must compute the same game, bit for bit. After any change to the compiler, its
@@ -96,15 +106,23 @@ flags or the runtime, run:
     python scripts/crossplay_check.py
 
 It records a game on the PC and replays it on the Quest, then the other way round, and compares the game's
-checksums (30 of 30 is a pass). [platforms.md](platforms.md) has the details, and how the Mac's build was checked.
+checksums (30 of 30 is a pass). On a Mac it does so with the Mac app's build and with the Windows one in its virtual
+machine. [platforms.md](platforms.md) has the details, and how the Mac's build was checked.
 
 ## Releases
 
-    python scripts/release.py [--apple] [--publish]
+    python scripts/release.py [--apple] [--publish] [--dry-run]
 
 From a clean checkout, it builds every platform's download from the same commit into `build_release/<version>/`,
 writes their SHA-256 into `docs/releases/v<version>.md` and, with `--publish`, makes the GitHub release that the
-apps' updater finds. The version is `src/quest/AndroidManifest.xml`'s `versionName`.
+apps' updater finds. The version is `src/quest/AndroidManifest.xml`'s `versionName`. `--dry-run` builds and checks
+everything and sends nothing.
+
+The script sees which machine it is on. On a Mac it builds every download there, Windows' in the virtual machine. On a
+Windows PC it builds the Android and Windows ones, and with `--apple` has a Mac build the Apple ones over ssh
+(`HOTD_MAC`, `user@host`). The Android apps need the release key (`~/.android/hotdvr-release`) on the machine that runs
+it, as with another key they would not install over the last release, and the NDK that `release.py` names, so that every
+release has the same compiler.
 
 ## Troubleshooting
 
