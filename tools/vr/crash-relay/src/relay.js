@@ -102,7 +102,7 @@ export function validateReport(r) {
 // ------------------------------------------------------------------ the crash text
 // Android and Apple: "crash: signal 11 code 1 addr 0x8 thread 123"; Windows: "crash: access violation (0xC0000005),
 // writing 0x8 at HOTDVR.exe+0x1234, thread 123". Then "build-id ..." and the frames: "  pc libhotdvr.so+0x1234 (name)"
-// (Windows "  #00 pc HOTDVR.exe+0x1234", no name), or "  at 0x7f12" (outside any library). Windows frames after a
+// (Windows "  #00 pc HOTDVR.exe+0x1234", no name), or "  at 0x7f12" (outside any library). A DLL's name may have spaces. Windows frames after a
 // "stack scan" line are return addresses found on the stack, not unwound: scan: true (some may be stale).
 export function parseCrash(text, platform = 'quest') {
   const lines = text.split('\n');
@@ -113,7 +113,7 @@ export function parseCrash(text, platform = 'quest') {
   let scan = false;
   for (const l of lines) {
     if (l.startsWith('stack scan')) scan = true;
-    const f = /^\s+(?:#\d+\s+)?(pc|lr|at)\s+(\S+?)\+0x([0-9a-f]+)(?:\s+\((.*)\))?\s*$/.exec(l);
+    const f = /^\s+(?:#\d+\s+)?(pc|lr|at)\s+(\S.{0,200}?)\+0x([0-9a-f]+)(?:\s+\((.*)\))?\s*$/.exec(l);
     if (f) frames.push({ kind: f[1], lib: f[2], offset: f[3], symbol: !f[4] || f[4] === '?' ? '' : f[4], scan });
     else if (/^\s+(?:#\d+\s+)?(pc|lr|at)\s+\S+\s*$/.test(l)) frames.push({ kind: l.trim().replace(/^#\d+\s+/, '').split(/\s+/)[0], lib: '', offset: '', symbol: '', scan });
   }
@@ -143,18 +143,19 @@ export function crashedBuild(r, app) {
 export const signalName = (n, family = 'android') => (family === 'apple' ? APPLE_SIGNALS : SIGNALS)[n] || 'signal ' + n;
 // the fault: a signal's name, or a Windows exception ("access violation 0xC0000005")
 export const faultName = (p) => (p.exception ? `${p.exception} ${p.code}` : signalName(p.signal, p.family));
-const frameName = (f, byOffset) => (f.lib ? f.lib.replace(/\.so$/, '') + (byOffset ? '+0x' + f.offset : ':' + (f.symbol || '?')) : '?');
+const known = (f) => f.lib && f.lib !== '?';   // (Windows writes "?+0x<address>" outside any module: another address each run)
+const frameName = (f, byOffset) => (known(f) ? f.lib.replace(/\.so$/, '') + (byOffset ? '+0x' + f.offset : ':' + (f.symbol || '?')) : '?');
 
 // The frames a signature is made of: up to 4 in the app's binary (by name where the handler knows names: offsets
 // change with every build; else by offset), else (no app frame) the first 4 of any kind. Repeats in a row count once.
-// A stack scan's frames (may be stale) count only when there is nothing else. With no app frame and no names, the frames
+// A stack scan's frames (may be stale) count only when there is nothing else. Windows, with no app frame: the frames
 // in the module that crashed go by offset, so two crashes in one DLL stay apart; the others (Windows' own) by module.
 export function keyFrames(frames, platform = 'quest') {
   const p = PLATFORMS[platform] || PLATFORMS.quest;
   const unwound = frames.filter((f) => !f.scan);
   if (unwound.length) frames = unwound;
   const app = frames.filter((f) => APP_BINARIES[p.family].includes(f.lib) && (f.symbol || !p.names));
-  const crashed = frames.find((f) => f.lib)?.lib;
+  const crashed = p.family === 'windows' ? frames.find(known)?.lib : undefined;
   const pick = (app.length ? app : frames).map((f) => frameName(f, !p.names && (app.length > 0 || (!f.symbol && f.lib === crashed))));
   return pick.filter((n, i) => i === 0 || n !== pick[i - 1]).slice(0, 4);
 }

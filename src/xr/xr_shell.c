@@ -141,8 +141,10 @@ static float scr_w = 2.0f, scr_h = 1.5f, scr_y = -0.05f, scr_z = -2.4f;
 #define MAG_TOP_Y (-0.03f)
 #define MAG_BOTTOM_Y (-0.135f)
 
+static plat_lock ended_mu = PLAT_LOCK_INIT;   // game_ended: set by the game thread, waited for in xr_quit
 static struct {
     char files[512];
+    int game_ended;                      // (ended_mu) its thread is through (game_failed: a page is up; the game may still run)
     volatile int exit_requested, game_started, game_done, game_failed, game_tid;
     int sc_w, sc_h;                      // the eyes' pictures
     XrAction a_fire, a_reload, a_back, a_skip, a_menu, a_mode, a_stick; XrPath hand[2];
@@ -420,7 +422,16 @@ static int game_main(void *arg) {
     } else {
         S.game_done = 1;
     }
+    plat_lock_take(&ended_mu);
+    S.game_ended = 1;
+    plat_lock_give(&ended_mu);
     return 0;
+}
+static int game_ended(void) {
+    plat_lock_take(&ended_mu);
+    const int e = S.game_ended;
+    plat_lock_give(&ended_mu);
+    return e;
 }
 static void start_game(void) {
     // (recompiled code nests deeply on the host stack)
@@ -3746,8 +3757,8 @@ void xr_quit(void) {
     // most: RestartActivity ends the process after 1.5 s)
     quest_quit();
     const uint64_t until = plat_now_ns() + 1000000000ull;
-    while (S.game_started && !S.game_done && !S.game_failed && plat_now_ns() < until) plat_sleep_until_ns(plat_now_ns() + 5000000);
-    if (S.game_started && !S.game_done && !S.game_failed) LOGI("quit: the game thread is still running");
+    while (S.game_started && !game_ended() && plat_now_ns() < until) plat_sleep_until_ns(plat_now_ns() + 5000000);
+    if (S.game_started && !game_ended()) LOGI("quit: the game thread is still running");
     // Then the audio stream: its callback thread would run on into what exit()'s destructors tear down (a crash on
     // every quit, "pthread_mutex_lock called on a destroyed mutex"); the host then ends the process without them, as
     // the game thread may still be running (loading a ROM set).

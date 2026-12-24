@@ -15,7 +15,7 @@
 //    and every report not sent yet is POSTed (WinHTTP) on a thread of its own: accepted, <time>.sent.json; refused
 //    for good (4xx), <time>.rejected.json; otherwise tried again next time. crash-reports/last-result.txt says how.
 // The build id is the PDB's (its GUID and age, as a symbol server names it): build_windows.py keeps HOTDVR.pdb under
-// build_windows/symbols/<build id>/. Nothing personal: paths in the files folder are written as <files>.
+// build_windows/symbols/<build id>/. Paths in the files folder are written as <files> (PRIVACY.md says what a report holds).
 //
 // The same exe runs flat and in a headset (PC VR): the report says which ("platform": windows or pcvr).
 //
@@ -51,6 +51,8 @@ static char files_dir[600];
 static const char *platform_name = "windows";
 static char build_id[64];
 static wchar_t crash_path[MAX_PATH];
+static const volatile int *settings;   // this mode's, as they are now (the menu changes them)
+static int log_kept;   // port.prev.log is the last run's (crash_win_keep_log)
 
 // ---------------------------------------------------------------- the build id: the PDB's GUID and age
 const char *crash_win_build_id(void) {
@@ -87,14 +89,21 @@ static HMODULE module_of(DWORD64 pc) {
         return NULL;
     return m;
 }
+// a module's file name without its folder; 0: gone since (another thread unloaded it)
+static int module_name(HMODULE m, char *out, size_t n) {
+    char full[MAX_PATH];
+    const DWORD len = GetModuleFileNameA(m, full, sizeof full);
+    if (!len) return 0;
+    full[sizeof full - 1] = 0;
+    const char *slash = strrchr(full, '\\');
+    snprintf(out, n, "%s", slash ? slash + 1 : full);
+    return 1;
+}
 static void where(HANDLE f, DWORD64 pc) {
     HMODULE m = module_of(pc);
     char line[400], name[MAX_PATH] = "?";
+    if (m && !module_name(m, name, sizeof name)) m = NULL;
     if (m) {
-        char full[MAX_PATH];
-        GetModuleFileNameA(m, full, sizeof full);
-        const char *slash = strrchr(full, '\\');
-        snprintf(name, sizeof name, "%s", slash ? slash + 1 : full);
         int known = m == GetModuleHandleW(NULL);
         for (int i = 0; i < n_seen_mods && !known; i++) known = seen_mods[i] == m;
         if (!known && n_seen_mods < (int)(sizeof seen_mods / sizeof *seen_mods)) seen_mods[n_seen_mods++] = m;
@@ -244,14 +253,14 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *ep) {
     if (n < 4) stack_scan(f, ctx->Rsp, n);
     // the versions of the other modules in the frames (another vendor's runtime: which build of it)
     for (int i = 0; i < n_seen_mods; i++) {
-        char full[MAX_PATH], v[48];
-        GetModuleFileNameA(seen_mods[i], full, sizeof full);
-        const char *slash = strrchr(full, '\\');
-        snprintf(line, sizeof line, "module %s %s\r\n", slash ? slash + 1 : full, module_version(seen_mods[i], v, sizeof v) ? v : "(no version)");
+        char name[MAX_PATH], v[48];
+        if (!module_name(seen_mods[i], name, sizeof name)) continue;
+        snprintf(line, sizeof line, "module %s %s\r\n", name, module_version(seen_mods[i], v, sizeof v) ? v : "(no version)");
         put(f, line);
     }
     CloseHandle(f);
-    plat_log(PLAT_LOG_ERROR, "crash: written to crash.txt");
+    // (its time and thread: the report goes with this log only when they are the crash's, log_is_of)
+    plat_log(PLAT_LOG_ERROR, "crash: written to crash.txt (%04u-%02u-%02uT%02u:%02u:%02uZ, thread %lu)", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, tid);
     fflush(stderr);
     return EXCEPTION_CONTINUE_SEARCH;   // (Windows ends the process as it would)
 }
@@ -318,6 +327,18 @@ static void scrub(char *s) {   // the files folder's path (either slash) -> <fil
 }
 static void report_path(char *out, size_t n, const char *name) { snprintf(out, n, "%s/crash-reports/%s", files_dir, name); }
 
+// is this the log of the run that crashed (c: its part of crash.txt; at: its time)? The handler's last line in it says
+// so. Not when that run had no log, or others ran since with reports off. Builds to 0.8.2 wrote the line without a time.
+static int log_is_of(const char *log, const char *c, const char *at) {
+    char want[120];
+    unsigned long tid = 0;
+    const char *t = strstr(c, ", thread ");
+    if (t) sscanf(t, ", thread %lu", &tid);
+    if (at[0]) snprintf(want, sizeof want, "crash: written to crash.txt (%s, thread %lu)", at, tid);
+    else snprintf(want, sizeof want, "crash: written to crash.txt");
+    const char *l = strstr(log, want);
+    return l && (at[0] || l[strlen(want)] != ' ');
+}
 static void collect(const int *opt) {
     char p[800];
     snprintf(p, sizeof p, "%s/crash.txt", files_dir);
@@ -335,7 +356,8 @@ static void collect(const int *opt) {
     if (tl) sscanf(tl + 6, "%20[0-9T:Z-]", crashed_at);
     if (strlen(crashed_at) != 20) crashed_at[0] = 0;
     snprintf(p, sizeof p, "%s/port.prev.log", files_dir);   // (the crashed run's: crash_win_keep_log)
-    char *log = read_tail(p, REPORT_LOG_LINES, REPORT_LOG_MAX);
+    char *log = log_kept ? read_tail(p, REPORT_LOG_LINES, REPORT_LOG_MAX) : NULL;
+    if (log && !log_is_of(log, c, crashed_at)) { free(log); log = NULL; }   // (another run's: none sent)
     scrub(c);
     if (log) scrub(log);
     // the Windows version (RtlGetVersion: GetVersionEx is shimmed) and the machine
@@ -457,6 +479,7 @@ static int send_thread(void *arg) {
         size_t len = 0;
         char *body = read_all(p, &len);
         if (!body) continue;
+        if (!settings[QOPT_CRASH_REPORTS]) { free(body); break; }   // (switched off since the start: the rest stay here)
         const int code = http_post(relay_url(), key, body, len, resp, sizeof resp);
         free(body);
         const char *to = code >= 200 && code < 300 ? ".sent.json" : code >= 400 && code < 500 && code != 408 && code != 429 ? ".rejected.json" : NULL;
@@ -487,12 +510,24 @@ static int crash_test(void *arg) {
 }
 
 // Before the front end opens this run's port.log: the last run's becomes port.prev.log (what a crash report sends).
-// Copied when it cannot be renamed: the crashed process may still hold it (Windows' error dialog open).
+// Copied when it cannot be renamed: the crashed process may still hold it (Windows' error dialog open). When neither
+// works, a report goes without a log.
 void crash_win_keep_log(const wchar_t *files) {
     wchar_t a[MAX_PATH + 32], b[MAX_PATH + 32];
     swprintf(a, MAX_PATH + 32, L"%s\\port.log", files);
     swprintf(b, MAX_PATH + 32, L"%s\\port.prev.log", files);
-    if (!MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING)) CopyFileW(a, b, FALSE);
+    log_kept = MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING) || CopyFileW(a, b, FALSE);
+}
+
+// Flat and VR have settings of their own but share crash.txt, port.log and crash-reports/: reports switched off in
+// either are off in both, or the other's next start would send what the player said not to.
+static int reports_on(const char *files, const int *opt, const char *platform) {
+    if (!opt[QOPT_CRASH_REPORTS]) return 0;
+    char p[700];
+    int other[QOPT_COUNT];
+    snprintf(p, sizeof p, "%s/%s", files, strcmp(platform, "pcvr") ? "vr-options.cfg" : "options.cfg");
+    qoptions_load(p, other);   // (no such file: the defaults, on)
+    return other[QOPT_CRASH_REPORTS] != 0;
 }
 
 // At start (platform: "windows" flat, "pcvr" in a headset; the files folder made, env.txt and the settings read, the last run's log kept):
@@ -500,6 +535,7 @@ void crash_win_keep_log(const wchar_t *files) {
 void crash_win_start(const char *files, const int *opt, const char *platform) {
     snprintf(files_dir, sizeof files_dir, "%s", files);
     platform_name = platform;
+    settings = opt;
     char p[700];
     snprintf(p, sizeof p, "%s/crash.txt", files);
     MultiByteToWideChar(CP_UTF8, 0, p, -1, crash_path, MAX_PATH);
@@ -511,7 +547,7 @@ void crash_win_start(const char *files, const int *opt, const char *platform) {
     const char *ct = getenv("FLAT_CRASH_TEST");
     if (!ct || !*ct) ct = getenv("QUEST_CRASH_TEST");
     if (ct && atoi(ct) > 0) plat_thread_start(crash_test, (void *)(uintptr_t)atoi(ct));
-    if (!opt[QOPT_CRASH_REPORTS] || !*relay_url()) return;   // off, or nowhere to send: crash.txt stays as it is
+    if (!reports_on(files, opt, platform) || !*relay_url()) return;   // off, or nowhere to send: crash.txt stays as it is
     collect(opt);
     plat_thread_start(send_thread, NULL);
 }

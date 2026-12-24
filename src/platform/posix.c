@@ -68,6 +68,7 @@ int plat_rmtree(const char *path) {
     return rmdir(path) ? -1 : 0;
 }
 int plat_chdir(const char *path) { return chdir(path) ? -1 : 0; }
+int plat_replace(const char *from, const char *to) { return rename(from, to) ? -1 : 0; }
 int plat_writable(const char *path) { return access(path, W_OK) == 0; }
 int plat_setenv(const char *name, const char *value) { return setenv(name, value, 1) ? -1 : 0; }
 

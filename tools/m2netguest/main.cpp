@@ -20,6 +20,7 @@ extern "C" {
 int online_boot(const char *files_dir);
 void online_start(void);
 void online_quit(void);
+void plat_thread_ours(void *) {} // (platform.h: a mark for the Windows crash handler, which this tool has none of)
 void host_log(const char *fmt, ...) {
     va_list a;
     va_start(a, fmt);

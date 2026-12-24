@@ -80,6 +80,7 @@ int plat_file_info(const char *path, uint64_t *size, int64_t *mtime); // 0, or -
 int plat_mkdir(const char *path);                                   // 0, or -1 (also when it is there already)
 int plat_rmtree(const char *path);                                  // a folder and all in it; 0, or -1
 int plat_chdir(const char *path);                                   // 0, or -1
+int plat_replace(const char *from, const char *to);                  // rename, over an existing file too (Windows' rename() refuses); 0, or -1
 int plat_writable(const char *path);                                // 1 when the file can be written
 
 // ---- the environment (the apps' env.txt switches)

@@ -1,5 +1,6 @@
 // vr-options.cfg (quest_options.h)
 #include "quest_options.h"
+#include "platform/platform.h"
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
@@ -87,7 +88,7 @@ int qoptions_save(const char *path, const int *v) {
     int ok = 1;
     for (int i = 0; i < QOPT_COUNT; i++) if (fprintf(f, "%s=%d\n", qopt_defs[i].key, v[i]) < 0) ok = 0;
     if (fclose(f)) ok = 0;
-    if (ok && rename(tmp, path)) ok = 0;
+    if (ok && plat_replace(tmp, path)) ok = 0;
     if (!ok) remove(tmp);
     return ok;
 }

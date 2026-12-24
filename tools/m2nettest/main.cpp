@@ -20,6 +20,7 @@
 #include <cstring>
 #include <string>
 
+extern "C" void plat_thread_ours(void *) {} // (platform.h: a mark for the Windows crash handler, which this tool has none of)
 extern "C" void host_log(const char *fmt, ...) {
     va_list a;
     va_start(a, fmt);

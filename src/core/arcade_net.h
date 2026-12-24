@@ -55,6 +55,8 @@ bool desynced();
 // host: a guest wants the game as it is: saved now (the frame just run), packed on a thread of its own, sent.
 bool snapshot_wanted();
 void host_save(rt::GameLoop &game);
+// Before the game is destroyed: waits for that thread to be done with the game's ROM images.
+void finish_packing();
 // guest: the host's save state came (load it before the next frame); guest_load loads it (true), throwing if it
 // doesn't load (State::Bad: another build's, a damaged one), when the game is no longer usable.
 bool snapshot_waiting();

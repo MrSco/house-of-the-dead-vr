@@ -8,6 +8,7 @@
 #include "runtime/board/state_pack.h"
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdio>
@@ -60,6 +61,9 @@ bool guest_in = false;
 bool snap_wanted = false, snap_have = false;
 std::vector<uint8_t> snap_in;
 uint32_t snap_frame = 0;
+// the host's threads packing one: they read the game's ROM images (finish_packing)
+int packing = 0;
+std::condition_variable packing_done;
 
 // guest: bundles received, in order
 std::vector<uint8_t> queue;
@@ -292,8 +296,18 @@ void host_save(rt::GameLoop &game) {
     const uint32_t at = tact;
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     host_log("arcade online: saved the game at frame %u for the guest (%zu bytes, %.1f ms)\n", at, state->size(), ms);
-    // packed beside the game (the ROM images it refers to live as long as the game)
-    std::thread([state, at, dicts = game.state_dicts()] {
+    // packed beside the game, whose ROM images it refers to: counted until the thread lets go of this (or never
+    // started), and the game waits for it before it goes (finish_packing)
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        packing++;
+    }
+    std::shared_ptr<void> held(nullptr, [](void *) {
+        std::lock_guard<std::mutex> lock(mu);
+        packing--;
+        packing_done.notify_all();
+    });
+    std::thread([state, at, dicts = game.state_dicts(), held = std::move(held)] {
         plat_thread_ours(nullptr);
         try {
             const auto t1 = std::chrono::steady_clock::now();
@@ -305,6 +319,11 @@ void host_save(rt::GameLoop &game) {
             host_log("arcade online: the save state for the guest failed: %s\n", e.what());
         }
     }).detach();
+}
+
+void finish_packing() {
+    std::unique_lock<std::mutex> lock(mu);
+    packing_done.wait(lock, [] { return packing == 0; });
 }
 
 bool snapshot_waiting() {
