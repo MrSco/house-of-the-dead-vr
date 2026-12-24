@@ -47,7 +47,7 @@
 #define HOTD_BUILD_COMMIT ""
 #endif
 
-static char files_dir[600];
+static char files_dir[800];   // (UTF-8: a path of MAX_PATH characters fits)
 static const char *platform_name = "windows";
 static char build_id[64];
 static wchar_t crash_path[MAX_PATH];
@@ -91,12 +91,12 @@ static HMODULE module_of(DWORD64 pc) {
 }
 // a module's file name without its folder; 0: gone since (another thread unloaded it)
 static int module_name(HMODULE m, char *out, size_t n) {
-    char full[MAX_PATH];
-    const DWORD len = GetModuleFileNameA(m, full, sizeof full);
+    static wchar_t full[1024];   // (the crashed thread's alone; little of its stack may be left)
+    const DWORD len = GetModuleFileNameW(m, full, 1024);
     if (!len) return 0;
-    full[sizeof full - 1] = 0;
-    const char *slash = strrchr(full, '\\');
-    snprintf(out, n, "%s", slash ? slash + 1 : full);
+    full[1023] = 0;
+    const wchar_t *slash = wcsrchr(full, L'\\');
+    if (!WideCharToMultiByte(CP_UTF8, 0, slash ? slash + 1 : full, -1, out, (int)n, NULL, NULL)) snprintf(out, n, "(a long name)");
     return 1;
 }
 static void where(HANDLE f, DWORD64 pc) {
@@ -312,7 +312,7 @@ static char *read_tail(const char *path, int lines, size_t max) {
     return s;
 }
 static void scrub(char *s) {   // the files folder's path (either slash) -> <files>
-    char a[600], b[600];
+    char a[800], b[800];
     snprintf(a, sizeof a, "%s", files_dir);
     snprintf(b, sizeof b, "%s", files_dir);
     for (char *p = b; *p; p++) if (*p == '\\') *p = '/';
@@ -340,7 +340,7 @@ static int log_is_of(const char *log, const char *c, const char *at) {
     return l && (at[0] || l[strlen(want)] != ' ');
 }
 static void collect(const int *opt) {
-    char p[800];
+    char p[900];
     snprintf(p, sizeof p, "%s/crash.txt", files_dir);
     size_t len = 0;
     char *crash = read_all(p, &len);
@@ -399,7 +399,7 @@ static void collect(const int *opt) {
     bputs(&b, "}\n");
     free(crash);
     free(log);
-    char dir[700], name[64];
+    char dir[900], name[64];
     snprintf(dir, sizeof dir, "%s/crash-reports", files_dir);
     plat_mkdir(dir);
     strftime(name, sizeof name, "%Y%m%d-%H%M%S.json", &tm);
@@ -456,7 +456,7 @@ static int by_name(const void *a, const void *b) { return strcmp(*(char *const *
 static int ends_with(const char *s, const char *t) { size_t a = strlen(s), b = strlen(t); return a >= b && !strcmp(s + a - b, t); }
 static int send_thread(void *arg) {
     (void)arg;
-    char pat[800], p[800], q[800], resp[1024], line[1400];
+    char pat[900], p[900], q[900], resp[1024], line[1400];
     snprintf(pat, sizeof pat, "%s/crash-reports/*.json", files_dir);
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA(pat, &fd);
@@ -479,7 +479,8 @@ static int send_thread(void *arg) {
         size_t len = 0;
         char *body = read_all(p, &len);
         if (!body) continue;
-        if (!settings[QOPT_CRASH_REPORTS]) { free(body); break; }   // (switched off since the start: the rest stay here)
+        // (switched off since the start, here or by a copy running in the other mode: the rest stay here)
+        if (!settings[QOPT_CRASH_REPORTS] || !qoptions_shared_on(files_dir, QOPT_CRASH_REPORTS)) { free(body); break; }
         const int code = http_post(relay_url(), key, body, len, resp, sizeof resp);
         free(body);
         const char *to = code >= 200 && code < 300 ? ".sent.json" : code >= 400 && code < 500 && code != 408 && code != 429 ? ".rejected.json" : NULL;
@@ -519,24 +520,13 @@ void crash_win_keep_log(const wchar_t *files) {
     log_kept = MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING) || CopyFileW(a, b, FALSE);
 }
 
-// Flat and VR have settings of their own but share crash.txt, port.log and crash-reports/: reports switched off in
-// either are off in both, or the other's next start would send what the player said not to.
-static int reports_on(const char *files, const int *opt, const char *platform) {
-    if (!opt[QOPT_CRASH_REPORTS]) return 0;
-    char p[700];
-    int other[QOPT_COUNT];
-    snprintf(p, sizeof p, "%s/%s", files, strcmp(platform, "pcvr") ? "vr-options.cfg" : "options.cfg");
-    qoptions_load(p, other);   // (no such file: the defaults, on)
-    return other[QOPT_CRASH_REPORTS] != 0;
-}
-
 // At start (platform: "windows" flat, "pcvr" in a headset; the files folder made, env.txt and the settings read, the last run's log kept):
 // the handler in place, then a crash of the last run collected and the reports sent (reports on, a relay set).
 void crash_win_start(const char *files, const int *opt, const char *platform) {
     snprintf(files_dir, sizeof files_dir, "%s", files);
     platform_name = platform;
     settings = opt;
-    char p[700];
+    char p[900];
     snprintf(p, sizeof p, "%s/crash.txt", files);
     MultiByteToWideChar(CP_UTF8, 0, p, -1, crash_path, MAX_PATH);
     crash_win_build_id();
@@ -547,7 +537,9 @@ void crash_win_start(const char *files, const int *opt, const char *platform) {
     const char *ct = getenv("FLAT_CRASH_TEST");
     if (!ct || !*ct) ct = getenv("QUEST_CRASH_TEST");
     if (ct && atoi(ct) > 0) plat_thread_start(crash_test, (void *)(uintptr_t)atoi(ct));
-    if (!reports_on(files, opt, platform) || !*relay_url()) return;   // off, or nowhere to send: crash.txt stays as it is
+    // off, in either mode's file (quest_options.h: the front end's opt has that already), or nowhere to send: crash.txt
+    // stays as it is
+    if (!opt[QOPT_CRASH_REPORTS] || !qoptions_shared_on(files, QOPT_CRASH_REPORTS) || !*relay_url()) return;
     collect(opt);
     plat_thread_start(send_thread, NULL);
 }

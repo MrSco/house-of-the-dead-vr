@@ -76,7 +76,7 @@ static const eng_net_game game = { NET_GAME_ID, ONLINE_VER, 2, FRAME_SIZE, "HOTD
                                     session_begin, session_end, frame_out, frame_in, net_hint, slot_label };
 
 // ---------------------------------------------------------------- settings and state
-static char files[512];
+static char files[800];
 static char name[NAME_LEN + 1] = "PLAYER", server[64] = DEFAULT_SERVER, join_ip[24];
 static char platform[12];               // online_set_platform: this app's word in its room's name ("" none)
 static int voice_mode = 1, volume = 100, muted;
@@ -145,7 +145,7 @@ static uint32_t run_id(void) {
 // ---------------------------------------------------------------- files
 static void path_of(char *out, size_t n, const char *leaf) { snprintf(out, n, "%s%s%s", files, files[0] ? "/" : "", leaf); }
 static int save_cfg(void) {
-    char p[600];
+    char p[900];
     path_of(p, sizeof p, "online.cfg");
     FILE *f = fopen(p, "w");
     if (!f) return 0;
@@ -154,7 +154,7 @@ static int save_cfg(void) {
     return fclose(f) == 0 && ok;
 }
 static void load_cfg(void) {
-    char p[600], line[256];
+    char p[900], line[256];
     path_of(p, sizeof p, "online.cfg");
     FILE *f = fopen(p, "r");
     if (!f) { save_cfg(); return; }
@@ -174,7 +174,7 @@ static void load_cfg(void) {
 }
 // the restart into an online game: what it is, for the next start of the app
 static void write_session(int r, int l, const char *srv, int room, const char *c) {
-    char p[600];
+    char p[900];
     path_of(p, sizeof p, "online-session.cfg");
     FILE *f = fopen(p, "w");
     if (!f) { say("CANNOT WRITE %s", p); return; }
@@ -182,7 +182,7 @@ static void write_session(int r, int l, const char *srv, int room, const char *c
     fclose(f);
 }
 static int read_session(void) {
-    char p[600], line[256];
+    char p[900], line[256];
     path_of(p, sizeof p, "online-session.cfg");
     FILE *f = fopen(p, "r");
     if (!f) return 0;
@@ -982,7 +982,7 @@ void online_join_ip(void) {
 }
 void online_leave(void) {
     if (!role) return;
-    char p[600];
+    char p[900];
     path_of(p, sizeof p, "online-session.cfg");
     remove(p);
     online_quit();                                     // the partner hears us go (LEAVE)

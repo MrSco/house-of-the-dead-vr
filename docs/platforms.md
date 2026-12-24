@@ -235,6 +235,7 @@ Linux is out of scope.
 | Voice capture | AAudio + JNI permission | SDL2 capture (WASAPI) | AAudio, as Quest | SDL2 CoreAudio, `AVAudioSession` playAndRecord, `NSMicrophoneUsageDescription` |
 | Voice DSP (Opus, SpeexDSP, RNNoise) | `voice_dsp.c` | same | same | same |
 | Crash reports | HTTP via JNI (`quest_report.c`) | WinHTTP (`crash_win.c`) | the Quest's `quest_report.c` | NSURLSession (`crash_apple.m`) |
+| A newer version | `Updater.java` downloads and installs it | A notice: WinHTTP, the browser (`release_win.c`) | none | Mac: a notice, NSURLSession (`release_mac.m`); else TestFlight |
 | Files dir | external files dir | beside the exe or `%LOCALAPPDATA%` | external files dir | Documents |
 | Restart to apply settings | `RestartActivity` | re-run the exe | as Quest | Not possible: say "reopen the app" |
 
@@ -354,7 +355,9 @@ the Quest.
   `XR_ERROR_FORM_FACTOR_UNAVAILABLE`, a missing runtime JSON, the DLL taken away). `--vr` / `--flat` override it; the
   SYSTEM tab's **PLAY IN VR** / **PLAY ON THE SCREEN** (beside CHANGE ROM SET) starts the app again in the other mode
   and remembers it in `pc-mode.cfg`. Without a ROM set the screen asks for it first. VR keeps its settings in
-  `vr-options.cfg` as on the Quest.
+  `vr-options.cfg` as on the Quest. One setting is in both files: Crash reports, since the modes share the reports
+  waiting to be sent. Off in either file is off (two files that disagree, as builds up to 0.8.3 could leave them, too),
+  and the switch in either mode writes both (`qoptions_shared_set`, quest_options.h; `ctest -R shared_options`).
 - **SteamVR's quirks** (GoldenEye VR's notes): its dashboard takes the left menu button, and the Index has none, so
   on a PC a thumbstick's double click also opens the VR menu (a held click still switches the view). The shell uses
   no quad layers (the HUD and menu are drawn into the eye buffers), so GoldenEye's quad-slot and sub-rectangle
@@ -488,6 +491,9 @@ slices: `~/angle/xcframeworks-visionos`, as GoldenEye VR's `tools/build_angle_ap
   gamepad keys (A starts a game, Select opens the menu).
 - **Gyro aim on phones and tablets** (GAME: Gyro aim, Gyro speed): turning the device moves the sight, a tap
   shoots at it. Android (the gyroscope, by the display's rotation) checked in the emulator; iOS (CoreMotion) builds.
+- **Files folders with any letters in their path on Windows**: the shared code, the runtime and the ROM set's reader
+  open UTF-8 paths with `fopen` and C++ streams, which MSVC's runtime reads in the process's ANSI code page.
+  `src/flat/win/hotdvr.manifest` makes that UTF-8 (Windows 10 1903 and later; port.log says so on an older one).
 - **Crash reports on Windows** (`crash_win.c`): the Quest's JSON to the same relay, the PDB kept by build id in
   `build_windows/symbols/`; checked end to end against a stand-in relay, frames symbolized.
 - **Crash reports on every platform** (2026-11-20, `tools/vr/crash-relay/README.md`): the relay is the project's own

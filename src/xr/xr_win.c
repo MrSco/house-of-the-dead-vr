@@ -21,6 +21,7 @@
 #include "quest.h"
 #include "online.h"
 #include "platform/platform.h"
+#include "release_notice.h"
 #include "flat/win/win_app.h"
 
 #define LOGI(...) plat_log(PLAT_LOG_INFO, __VA_ARGS__)
@@ -142,8 +143,9 @@ int xr_os_import_rom(void) {
     X.import_restart = 1;   // (the app starts again with it)
     return 1;
 }
-const char *xr_os_update_line(void) { return NULL; }
-void xr_os_update_cmd(const char *cmd) { (void)cmd; }
+// a newer version is out: the SYSTEM tab says so, and its button opens the page on the PC's own screen
+const char *xr_os_update_line(void) { return release_notice_line(); }
+void xr_os_update_cmd(const char *cmd) { release_notice_cmd(cmd); }
 void xr_os_update_poll(double now) { (void)now; }
 void xr_os_pc_switch(void) {
     win_pc_mode_save(1);
@@ -203,6 +205,7 @@ void xr_win_main(HINSTANCE inst, const wchar_t *files_w, const char *files) {
         ExitProcess(0);
     }
     xr_start();
+    release_notice_start(1);
     double quit_at = -1;
     if (getenv("XR_QUIT_AT") && *getenv("XR_QUIT_AT")) quit_at = atof(getenv("XR_QUIT_AT"));
     const uint64_t t0 = plat_now_ns();

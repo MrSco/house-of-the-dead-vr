@@ -456,6 +456,42 @@ static void update_line(float x, float y) {
     else para(UI_M17, lx, y + 19, lw, 21, line, ink, 2);
 }
 
+// the desktop apps' (release_notice.h; no TEST BUILDS in their line): a newer version is only announced, with a button
+// that opens its page in the browser. Beside CHANGE ROM SET and, on the PC, the button to the other mode.
+static bool update_is_notice(void) {
+    if (!H->update) return false;
+    char f[6][200];
+    update_fields(f);
+    return !strcmp(f[4], "-");
+}
+static void update_notice(float x, float y) {
+    char f[6][200];
+    update_fields(f);
+    const char *st = f[0], *offered = f[1], *msg = f[3], *installed = f[5];
+    const bool avail = !strcmp(st, "available"), checking = !strcmp(st, "checking"), err = !strcmp(st, "error");
+    char label[96], line[300], tip[200];
+    if (avail) snprintf(label, sizeof label, "GET v%.40s", offered);
+    else snprintf(label, sizeof label, "%s", checking ? "CHECKING\xE2\x80\xA6" : "CHECK FOR UPDATES");
+    snprintf(tip, sizeof tip, "Opens its download page %s. Quit the game, then %s.",
+             H->flat ? "in your browser" : "on your PC's screen",
+             H->pc_switch ? "unzip it over this one: the files folder stays" : "put the new app in this one's place: your files stay");
+    const float bw = 230;
+    const int id = ID(K_ROW, QOPT_COUNT + 1);
+    focusable(id, F_BUTTON, (int)(x + bw / 2));
+    if (button(id, x, y, bw, 48, label, UI_B20, avail ? 1 : 0,
+               avail ? tip : "Asks GitHub whether a newer version is out. The app also asks once each time it starts.") && !checking)
+        H->update_cmd(avail ? "update" : "check");
+    QColor ink = MUTED;
+    if (msg[0]) { snprintf(line, sizeof line, "%s", msg); ink = err ? WARN : TEXT; }   // (the page opened, or what failed)
+    else if (avail) { snprintf(line, sizeof line, "v%s is out. You have v%s.", offered, installed); ink = ACCENT; }
+    else if (checking) snprintf(line, sizeof line, "Looking for a newer version\xE2\x80\xA6");
+    else if (!strcmp(st, "uptodate")) snprintf(line, sizeof line, "Up to date: v%s.", installed);
+    else snprintf(line, sizeof line, "v%s", installed);
+    const float lx = x + bw + 14, lw = CX1 - lx;
+    if (width(UI_M17, line) <= lw) text(UI_M17, lx, mid(UI_M17, y, 48), line, ink);
+    else para(UI_M17, lx, y + 19, lw, 21, line, ink, 2);
+}
+
 static void tabs(void) {
     static const char *const names[QMENU_TAB_COUNT] = { "GUN", "HANDS", "VIEW", "COMFORT", "GRAPHICS", "SYSTEM", "ONLINE" };
     rrect(3, BODY_Y - 2, QMENU_W - 6, 2, 0, LINE);
@@ -1198,26 +1234,32 @@ static void layout(int which) {
             if (SYSTEM_ROWS[i].opt == QOPT_CRASH_REPORTS && H->flat && !H->tv && !H->touch) rows[n++] = DISPLAY_ROW;
             if (SYSTEM_ROWS[i].opt == QOPT_CRASH_REPORTS && H->flat && !H->reports) continue;
             rows[n++] = SYSTEM_ROWS[i];
+            if (SYSTEM_ROWS[i].opt == QOPT_CRASH_REPORTS && H->pc_switch) rows[n - 1].sub = "After a crash, at the next start. The same on the screen and in VR";
         }
         if (H->icloud) rows[n++] = ICLOUD_ROW;   // (the Apple apps signed for iCloud: seven slots, as HANDS)
         settings_in(rows, n, n + 1);   // (its ROM button below them: one more slot)
         const float by = CY0 + row_step(n + 1) * n + 6;
         // the game's own ROM set: another one (a different revision, a fresh copy)
-        focusable(ID(K_ROW, QOPT_COUNT), F_BUTTON, CX0 + 150);
-        if (button(ID(K_ROW, QOPT_COUNT), CX0, by, 300, 48, "CHANGE ROM SET", UI_B20, 0,
+        const bool notice = update_is_notice();      // (the desktop apps': all of it in this one line, closer together)
+        const float rom_w = notice ? 210 : 300, pc_w = notice ? 250 : 320, gap = notice ? 12 : 16;
+        float bx = CX0 + rom_w + gap;                // what is beside it
+        focusable(ID(K_ROW, QOPT_COUNT), F_BUTTON, (int)(CX0 + rom_w / 2));
+        if (button(ID(K_ROW, QOPT_COUNT), CX0, by, rom_w, 48, "CHANGE ROM SET", UI_B20, 0,
                    "Choose your MAME ROM set of the game (hotd.zip or hotd.7z, Revision A). The app restarts with it."))
             H->action(QACT_ARCADE_IMPORT);
-        if (H->update) update_line(CX0 + 316, by);   // (updates: the apps that have an updater)
-        else if (H->icloud && H->icloud[0])           // the Apple apps: what iCloud is doing
-            text_fit(UI_M15, CX0 + 316, mid(UI_M15, by, 48), CX1 - (CX0 + 316), H->icloud, MUTED, 0);
+        if (H->update && !notice) update_line(bx, by);   // (updates: the apps that have an updater)
+        else if (H->icloud && H->icloud[0])           // the Apple apps: what iCloud is doing (the Mac app has none)
+            text_fit(UI_M15, bx, mid(UI_M15, by, 48), CX1 - bx, H->icloud, MUTED, 0);
         else if (H->pc_switch) {                     // HOTDVR.exe: VR or the screen
             const int id = ID(K_ROW, QOPT_COUNT + 3);
-            focusable(id, F_BUTTON, CX0 + 316 + 160);
-            if (button(id, CX0 + 316, by, 320, 48, H->pc_switch == 1 ? "PLAY IN VR" : "PLAY ON THE SCREEN", UI_B20, 0,
+            focusable(id, F_BUTTON, (int)(bx + pc_w / 2));
+            if (button(id, bx, by, pc_w, 48, H->pc_switch == 1 ? "PLAY IN VR" : "PLAY ON THE SCREEN", UI_B20, 0,
                        H->pc_switch == 1 ? "Starts again in your VR headset (SteamVR, Quest Link, Virtual Desktop: the OpenXR runtime that is on), and does so from now on."
                                          : "Starts again on the screen, with the mouse, and does so from now on. PLAY IN VR in this tab comes back."))
                 H->action(QACT_PC_SWITCH);
+            bx += pc_w + gap;
         }
+        if (notice && !(H->icloud && H->icloud[0])) update_notice(bx, by);   // (a newer version is out: the desktop apps)
         next_row();
     }
     else online_tab();

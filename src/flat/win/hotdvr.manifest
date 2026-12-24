@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- HOTDVR.exe's char strings are UTF-8 to Windows and to the C runtime (Windows 10 1903 and later): fopen, remove,
+     rename, std::ifstream and std::filesystem then open the UTF-8 paths that main_win.c gives the shared code, the
+     recompiler's runtime and the ROM set's reader. Without it they read them in the PC's ANSI code page, and a files
+     folder with a letter outside ASCII in its path is not found. CMake merges this with the linker's own manifest. -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>

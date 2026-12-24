@@ -47,3 +47,10 @@ extern const QOptDef qopt_defs[QOPT_COUNT];
 void qoptions_defaults(int *v);
 void qoptions_load(const char *path, int *v);          // defaults, then what the file has (bad lines are skipped)
 int qoptions_save(const char *path, const int *v);    // 0 when it could not be written
+
+// HOTDVR.exe keeps its two modes' settings apart (options.cfg on the screen, vr-options.cfg in a headset), but they
+// share the crash reports waiting to be sent, so Crash reports is one switch in both files. Off in either file is off:
+// one that can't be read counts as off too, and so do two that disagree (each mode had a switch of its own up to 0.8.3).
+int qoptions_shared_on(const char *files, int opt);
+// Both files' line for it (their other lines stay as they are); what it is now: `v`, or off when a file kept its old one
+int qoptions_shared_set(const char *files, int opt, int v);

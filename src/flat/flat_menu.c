@@ -9,7 +9,11 @@
 #include "quest_options.h"
 #include "hotd_icloud.h"
 #include "online.h"
+#ifdef HOTD_RELEASE_NOTICE
+#include "release_notice.h"
+#endif
 #include <SDL.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -54,8 +58,13 @@ static QMenuHost host(void) {
 #ifdef _WIN32
     h.pc_switch = 1;                     // HOTDVR.exe: PLAY IN VR (the SYSTEM tab)
 #endif
+#ifdef HOTD_RELEASE_NOTICE
+    h.update = release_notice_line();    // HOTDVR.exe, the Mac app: a newer version is out (the SYSTEM tab)
+    h.update_cmd = release_notice_cmd;
+#endif
     {   // FLAT_TEST_UPDATE=state|offered|-|message|tests|installed (tests): the SYSTEM tab's update line with that
-        // status (the Quest's updater's, '|' for its tabs), its buttons logged
+        // status (quest_menu.h's, '|' for its tabs; tests: - the desktop apps' notice, 0 or 1 the Quest's updater), its
+        // buttons logged
         static int on = -1; static char line[512];
         if (on < 0) {
             const char *e = getenv("FLAT_TEST_UPDATE");

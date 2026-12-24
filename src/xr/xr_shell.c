@@ -143,7 +143,7 @@ static float scr_w = 2.0f, scr_h = 1.5f, scr_y = -0.05f, scr_z = -2.4f;
 
 static plat_lock ended_mu = PLAT_LOCK_INIT;   // game_ended: set by the game thread, waited for in xr_quit
 static struct {
-    char files[512];
+    char files[800];                        // (UTF-8: a path of Windows' 260 characters fits)
     int game_ended;                      // (ended_mu) its thread is through (game_failed: a page is up; the game may still run)
     volatile int exit_requested, game_started, game_done, game_failed, game_tid;
     int sc_w, sc_h;                      // the eyes' pictures
@@ -303,7 +303,7 @@ static void apply_options(void);
 static void request_restart(void) { S.restart_requested = 1; }
 int xr_restart_requested(void) { return S.restart_requested; }
 static void mkdirs(const char *p) {
-    char b[600];
+    char b[900];
     snprintf(b, sizeof b, "%s", p);
     for (char *s = b + 1; *s; s++) if (*s == '/') { *s = 0; plat_mkdir(b); *s = '/'; }
     plat_mkdir(b);
@@ -311,7 +311,7 @@ static void mkdirs(const char *p) {
 // The host made the files folder and went into it (port.log, PORT_SHOT pictures land there)
 void xr_setup(const char *files) {
     snprintf(S.files, sizeof S.files, "%s", files);
-    char p[600];
+    char p[900];
 #if XR_OPENXR
     snprintf(p, sizeof p, "%s/game", S.files); mkdirs(p);
 #else
@@ -336,9 +336,12 @@ void xr_setup(const char *files) {
     if (sc && atof(sc) > 0.01 && atof(sc) < 10) S.scale = (float)atof(sc);
     S.base_scale = S.scale;
     // the settings (the menu's), and the world where you started
-    char op[600];
+    char op[900];
     snprintf(op, sizeof op, "%s/vr-options.cfg", S.files);
     qoptions_load(op, S.opt);
+#ifdef _WIN32
+    S.opt[QOPT_CRASH_REPORTS] = qoptions_shared_on(S.files, QOPT_CRASH_REPORTS);   // (one switch, flat and in VR)
+#endif
     S.opt_saved = 1;
     S.shot_grip = -1;
     S.mag_seated = 1; S.ammo_seen = -1;
@@ -361,7 +364,7 @@ void xr_setup(const char *files) {
 // The app holds none of the game: it plays your own MAME ROM set (hotd, Revision A), which the host copies into
 // files/arcade (hotd.zip or hotd.7z: the Quest's ImportActivity, the PC's Open dialog).
 static int game_files_ok(char *why, size_t wn) {
-    char zip[700];
+    char zip[900];
     snprintf(zip, sizeof zip, "%s/arcade/hotd.zip", S.files);
     if (plat_exists(zip)) return 1;
     snprintf(zip, sizeof zip, "%s/arcade/hotd.7z", S.files);
@@ -393,7 +396,7 @@ static int game_main(void *arg) {
 #if defined(__ANDROID__)
     S.game_tid = gettid();
 #endif
-    char game[600], save[600];
+    char game[900], save[900];
     snprintf(game, sizeof game, "%s/arcade", S.files);      // hotd.zip (arcade.cpp)
     snprintf(save, sizeof save, "%s/save", S.files);
     // Online play (and QUEST_FRESH_SAVE=1, the determinism tests): every player's game starts from the same files, so
@@ -2596,12 +2599,16 @@ static void opt_set(int o, int v) {
     if (v > qopt_defs[o].max) v = qopt_defs[o].max;
     if (S.opt[o] == v) return;
     S.opt[o] = v;
+    int kept = 1;
+#ifdef _WIN32
+    if (o == QOPT_CRASH_REPORTS) { S.opt[o] = qoptions_shared_set(S.files, o, v); kept = S.opt[o] == v; }
+#endif
     apply_options();
     if (o == QOPT_HZ) request_rate(0);
     if (o == QOPT_ICLOUD) hotd_cloud_set_sync(v);
-    char p[600];
+    char p[900];
     snprintf(p, sizeof p, "%s/vr-options.cfg", S.files);
-    S.opt_saved = qoptions_save(p, S.opt);
+    S.opt_saved = qoptions_save(p, S.opt) && kept;
 }
 // The game pauses while the menu is open, and while the headset isn't showing this app; not online (a partner's game
 // goes on: yours, a guest's, follows it)

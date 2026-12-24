@@ -58,10 +58,10 @@ const QOptDef qopt_defs[QOPT_COUNT] = {
 void qoptions_defaults(int *v) {
     for (int i = 0; i < QOPT_COUNT; i++) v[i] = qopt_defs[i].def;
 }
-void qoptions_load(const char *path, int *v) {
+static int load(const char *path, int *v) {   // 0: the file couldn't be read (the defaults)
     qoptions_defaults(v);
     FILE *f = fopen(path, "r");
-    if (!f) return;
+    if (!f) return 0;
     char line[160];
     while (fgets(line, sizeof line, f)) {
         char *eq = strchr(line, '=');
@@ -76,19 +76,69 @@ void qoptions_load(const char *path, int *v) {
             if (end != eq + 1 && !*end && !errno && n >= qopt_defs[i].min && n <= qopt_defs[i].max) v[i] = (int)n;
         }
     }
+    const int ok = !ferror(f);
     fclose(f);
+    return ok;
 }
+void qoptions_load(const char *path, int *v) { load(path, v); }
 // Written to a new file and renamed over the old one: a crash mid-write keeps the old settings, and a file the app
 // can't write (one copied in with adb belongs to the shell user) is still replaced, the folder being the app's.
-int qoptions_save(const char *path, const int *v) {
-    char tmp[512];
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    FILE *f = fopen(tmp, "w");
-    if (!f) return 0;
-    int ok = 1;
-    for (int i = 0; i < QOPT_COUNT; i++) if (fprintf(f, "%s=%d\n", qopt_defs[i].key, v[i]) < 0) ok = 0;
+static void tmp_name(char *tmp, size_t n, const char *path) { snprintf(tmp, n, "%s.tmp", path); }
+static int finish(FILE *f, int ok, const char *tmp, const char *path) {
     if (fclose(f)) ok = 0;
     if (ok && plat_replace(tmp, path)) ok = 0;
     if (!ok) remove(tmp);
     return ok;
+}
+int qoptions_save(const char *path, const int *v) {
+    char tmp[900];
+    tmp_name(tmp, sizeof tmp, path);
+    FILE *f = fopen(tmp, "w");
+    if (!f) return 0;
+    int ok = 1;
+    for (int i = 0; i < QOPT_COUNT; i++) if (fprintf(f, "%s=%d\n", qopt_defs[i].key, v[i]) < 0) ok = 0;
+    return finish(f, ok, tmp, path);
+}
+// one option's line in a file, every other line kept: what this app doesn't know (a later version's), and what isn't
+// there (a mode's own defaults go by the file not having the line yet: flat_app_start)
+static int save_one(const char *path, int opt, int v) {
+    FILE *in = fopen(path, "r");
+    if (!in && plat_exists(path)) return 0;
+    char tmp[900], part[160];
+    tmp_name(tmp, sizeof tmp, path);
+    FILE *f = fopen(tmp, "w");
+    if (!f) { if (in) fclose(in); return 0; }
+    const char *key = qopt_defs[opt].key;
+    const size_t n = strlen(key);
+    int ok = 1, start = 1, ours = 0;
+    while (in && fgets(part, sizeof part, in)) {   // (a long line comes in parts)
+        if (start) ours = !strncmp(part, key, n) && part[n] == '=';
+        start = strchr(part, '\n') != NULL;
+        if (!ours && fputs(part, f) < 0) ok = 0;
+    }
+    if (in) { if (ferror(in)) ok = 0; fclose(in); }
+    if (fprintf(f, "%s%s=%d\n", start || ours ? "" : "\n", key, v) < 0) ok = 0;
+    return finish(f, ok, tmp, path);
+}
+
+// ---- HOTDVR.exe's two files
+static const char *const shared_files[2] = { "options.cfg", "vr-options.cfg" };
+int qoptions_shared_on(const char *files, int opt) {
+    for (int i = 0; i < 2; i++) {
+        char p[900];
+        int v[QOPT_COUNT];
+        snprintf(p, sizeof p, "%s/%s", files, shared_files[i]);
+        if (!load(p, v) && plat_exists(p)) return 0;
+        if (!v[opt]) return 0;                    // (no file yet: the default)
+    }
+    return 1;
+}
+int qoptions_shared_set(const char *files, int opt, int v) {
+    for (int i = 0; i < 2; i++) {
+        char p[900];
+        snprintf(p, sizeof p, "%s/%s", files, shared_files[i]);
+        if (v == qopt_defs[opt].def && !plat_exists(p)) continue;
+        if (!save_one(p, opt, v)) plat_log(PLAT_LOG_ERROR, "%s: could not write %s=%d", shared_files[i], qopt_defs[opt].key, v);
+    }
+    return v && qoptions_shared_on(files, opt);
 }
