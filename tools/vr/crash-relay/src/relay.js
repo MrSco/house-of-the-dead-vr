@@ -102,7 +102,7 @@ export function validateReport(r) {
 // ------------------------------------------------------------------ the crash text
 // Android and Apple: "crash: signal 11 code 1 addr 0x8 thread 123"; Windows: "crash: access violation (0xC0000005),
 // writing 0x8 at HOTDVR.exe+0x1234, thread 123". Then "build-id ..." and the frames: "  pc libhotdvr.so+0x1234 (name)"
-// (Windows "  #00 pc HOTDVR.exe+0x1234", no name), or "  at 0x7f12" (outside any library). Windows frames after a
+// (Windows "  #00 pc HOTDVR.exe+0x1234", no name), or "  at 0x7f12" (outside any library). A DLL's name may have spaces. Windows frames after a
 // "stack scan" line are return addresses found on the stack, not unwound: scan: true (some may be stale).
 export function parseCrash(text, platform = 'quest') {
   const lines = text.split('\n');
@@ -113,7 +113,7 @@ export function parseCrash(text, platform = 'quest') {
   let scan = false;
   for (const l of lines) {
     if (l.startsWith('stack scan')) scan = true;
-    const f = /^\s+(?:#\d+\s+)?(pc|lr|at)\s+(\S+?)\+0x([0-9a-f]+)(?:\s+\((.*)\))?\s*$/.exec(l);
+    const f = /^\s+(?:#\d+\s+)?(pc|lr|at)\s+(\S.{0,200}?)\+0x([0-9a-f]+)(?:\s+\((.*)\))?\s*$/.exec(l);
     if (f) frames.push({ kind: f[1], lib: f[2], offset: f[3], symbol: !f[4] || f[4] === '?' ? '' : f[4], scan });
     else if (/^\s+(?:#\d+\s+)?(pc|lr|at)\s+\S+\s*$/.test(l)) frames.push({ kind: l.trim().replace(/^#\d+\s+/, '').split(/\s+/)[0], lib: '', offset: '', symbol: '', scan });
   }

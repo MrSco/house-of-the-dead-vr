@@ -201,7 +201,7 @@ static const RowDef SYSTEM_ROWS[] = {
     { QOPT_VOICE, "Voice chat", "Your partner online", "How loud your partner is. Over 100% boosts a quiet microphone. Also on the ONLINE tab.",
       T_SLIDER, { 0 }, 0, 10, "%", false },
     { QOPT_CRASH_REPORTS, "Crash reports", "Sent at the next start after a crash",
-      "ON: after a crash, the next start sends its report (crash point, end of port.log, settings, headset model; nothing personal). OFF: kept.",
+      "ON: after a crash, the next start sends its report (crash point, end of port.log with online names, settings, headset model). OFF: kept.",
       T_SEG, { "ON", "OFF" }, 2, 1, "", false },
 };
 // the flat apps with a window (Windows, the Mac): Display on the SYSTEM tab, after the sound (the GAME tab is full)

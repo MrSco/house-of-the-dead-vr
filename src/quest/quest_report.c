@@ -9,8 +9,8 @@
 //     through the framework's java.net.HttpURLConnection over JNI (the app has no Java code of its own and no native
 //     HTTP / TLS). Accepted: renamed <time>.sent.json; refused for good (4xx): <time>.rejected.json; no network or a
 //     server error: tried again at the next start. crash-reports/last-result.txt says what happened.
-// Nothing personal is in a report: no account, no file paths outside the app's own folder (written as <files>), no
-// serial numbers. The relay holds the GitHub token; the app only knows the relay's address.
+// What a report holds: PRIVACY.md (the log can have the online players' names). No account, no file paths outside the
+// app's own folder (written as <files>), no serial numbers. The relay holds the GitHub token; the app only knows the relay's address.
 //
 // env.txt: QUEST_CRASH_URL=https://... (the relay; overrides REPORT_URL below), QUEST_CRASH_KEY=... (sent as
 // X-Report-Key when the relay asks for one), QUEST_CRASH_TEST=seconds (FLAT_CRASH_TEST on the phone: crash on purpose

@@ -15,7 +15,7 @@
 //    and every report not sent yet is POSTed (WinHTTP) on a thread of its own: accepted, <time>.sent.json; refused
 //    for good (4xx), <time>.rejected.json; otherwise tried again next time. crash-reports/last-result.txt says how.
 // The build id is the PDB's (its GUID and age, as a symbol server names it): build_windows.py keeps HOTDVR.pdb under
-// build_windows/symbols/<build id>/. Nothing personal: paths in the files folder are written as <files>.
+// build_windows/symbols/<build id>/. Paths in the files folder are written as <files> (PRIVACY.md says what a report holds).
 //
 // The same exe runs flat and in a headset (PC VR): the report says which ("platform": windows or pcvr).
 //
@@ -258,7 +258,8 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *ep) {
         put(f, line);
     }
     CloseHandle(f);
-    plat_log(PLAT_LOG_ERROR, "crash: written to crash.txt");
+    // (its time and thread: the report goes with this log only when they are the crash's, log_is_of)
+    plat_log(PLAT_LOG_ERROR, "crash: written to crash.txt (%04u-%02u-%02uT%02u:%02u:%02uZ, thread %lu)", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, tid);
     fflush(stderr);
     return EXCEPTION_CONTINUE_SEARCH;   // (Windows ends the process as it would)
 }
@@ -325,6 +326,18 @@ static void scrub(char *s) {   // the files folder's path (either slash) -> <fil
 }
 static void report_path(char *out, size_t n, const char *name) { snprintf(out, n, "%s/crash-reports/%s", files_dir, name); }
 
+// is this the log of the run that crashed (c: its part of crash.txt; at: its time)? The handler's last line in it says
+// so. Not when that run had no log, or others ran since with reports off. Builds to 0.8.2 wrote the line without a time.
+static int log_is_of(const char *log, const char *c, const char *at) {
+    char want[120];
+    unsigned long tid = 0;
+    const char *t = strstr(c, ", thread ");
+    if (t) sscanf(t, ", thread %lu", &tid);
+    if (at[0]) snprintf(want, sizeof want, "crash: written to crash.txt (%s, thread %lu)", at, tid);
+    else snprintf(want, sizeof want, "crash: written to crash.txt");
+    const char *l = strstr(log, want);
+    return l && (at[0] || l[strlen(want)] != ' ');
+}
 static void collect(const int *opt) {
     char p[800];
     snprintf(p, sizeof p, "%s/crash.txt", files_dir);
@@ -342,7 +355,8 @@ static void collect(const int *opt) {
     if (tl) sscanf(tl + 6, "%20[0-9T:Z-]", crashed_at);
     if (strlen(crashed_at) != 20) crashed_at[0] = 0;
     snprintf(p, sizeof p, "%s/port.prev.log", files_dir);   // (the crashed run's: crash_win_keep_log)
-    char *log = log_kept ? read_tail(p, REPORT_LOG_LINES, REPORT_LOG_MAX) : NULL;   // (else an older run's: none sent)
+    char *log = log_kept ? read_tail(p, REPORT_LOG_LINES, REPORT_LOG_MAX) : NULL;
+    if (log && !log_is_of(log, c, crashed_at)) { free(log); log = NULL; }   // (another run's: none sent)
     scrub(c);
     if (log) scrub(log);
     // the Windows version (RtlGetVersion: GetVersionEx is shimmed) and the machine

@@ -17,10 +17,11 @@ every platform. The report holds: where in the app it crashed (the kind of fault
 the app's version and build, the last lines of the app's own log, the app's settings, the device's model, its system
 version and number of processor cores, and the time of the crash. The log can include the player names used in online
 play (yours and your partner's), and any test settings you put in the app's env.txt file. No account or ROM data is in
-it, and no file paths outside the app's folder; IP and e-mail addresses that appear in the log are removed. It goes to
-this project's server (hotdvr.roccojuliano.com), which files it in a private GitHub repository that only the developer can read. The
-server sees your IP address, as any internet service does, and uses it only to limit how many reports one address
-sends; it doesn't keep it. The SYSTEM tab's Crash reports switch turns this off; then nothing is sent.
+it, and no file paths outside the app's folder (unless a test setting has one); IP and e-mail addresses that appear in
+the log are removed. It goes to this project's server (hotdvr.roccojuliano.com), which files it in a private GitHub
+repository that only the developer can read. The server sees your IP address, as any internet service does, and uses
+it only to limit how many reports one address sends; it doesn't keep it. The SYSTEM tab's Crash reports switch turns
+this off; then nothing is sent.
 
 **Updates (Quest and Steam Frame).** The app asks GitHub for this project's list of releases when it starts, and
 downloads an update only when you choose to. GitHub sees that request as it sees any visit.

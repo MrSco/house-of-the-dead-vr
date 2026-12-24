@@ -238,6 +238,12 @@ test('Windows: an address outside any module does not split the signature', asyn
   assert.equal(await crashSignature(a), await crashSignature(b));
 });
 
+test('Windows: a DLL with spaces in its name is a frame like any other', async () => {
+  const text = fixture('windows-scan.txt').replaceAll('VirtualDesktop.LibOVRRT64_1.dll', 'VR Driver (x64).dll'), p = parseCrash(text, 'pcvr');
+  assert.deepEqual(p.frames.map((f) => [f.lib, f.scan]).slice(0, 2), [['VR Driver (x64).dll', false], ['VR Driver (x64).dll', true]]);
+  assert.equal(await crashSignature(p), await crashSignature(parseCrash(text.replace('HOTDVR.exe+0x41a2c0', 'HOTDVR.exe+0x99999'), 'pcvr')));
+});
+
 test('Windows: what is filed keeps the module versions (not addresses) and the longest report whole', async () => {
   const modules = Array.from({ length: 8 }, (_, i) => `module m${i}.dll 1.34.7.${i}`);
   const text = fixture('windows-scan.txt').replace(/stack scan[\s\S]*$/, '') +

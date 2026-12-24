@@ -137,7 +137,7 @@ def parse_crash(text, family):
     scan = False   # (Windows: frames after a "stack scan" line were found on the stack, not unwound; some may be stale)
     for line in text.splitlines():
         if line.startswith('stack scan'): scan = True
-        f = re.match(r'^\s+(?:#\d+\s+)?(pc|lr|at)\s+(\S+?)\+0x([0-9a-f]+)(?:\s+\((.*)\))?\s*$', line)
+        f = re.match(r'^\s+(?:#\d+\s+)?(pc|lr|at)\s+(\S.{0,200}?)\+0x([0-9a-f]+)(?:\s+\((.*)\))?\s*$', line)
         if f: frames.append(dict(kind=f.group(1), lib=f.group(2), offset=int(f.group(3), 16), symbol='' if f.group(4) in (None, '?') else f.group(4),
                                  scan=scan))
     # Windows: the first frame is the fault, the rest are return addresses (StackWalk64 numbers them all "pc")

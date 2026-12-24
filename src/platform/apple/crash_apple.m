@@ -11,7 +11,7 @@
 //    port.log (the front ends open a new port.log first thing: crash_apple_keep_log keeps the last as port.prev.log), the build, the settings and the device's model and system become crash-reports/<time>.json (crash.txt
 //    emptied), and every report not sent yet is POSTed (NSURLSession) in the background: accepted, <time>.sent.json;
 //    refused for good (4xx), <time>.rejected.json; otherwise tried again next time. crash-reports/last-result.txt
-//    says how. Nothing personal: the files folder's path is written <files>, the home folder's ~.
+//    says how. PRIVACY.md says what a report holds: the files folder's path is written <files>, the home folder's ~.
 //
 // env.txt: QUEST_CRASH_URL=https://... (the relay; overrides REPORT_URL), QUEST_CRASH_KEY=... (sent as X-Report-Key),
 // FLAT_CRASH_TEST=seconds (QUEST_CRASH_TEST too: crash on purpose that long after the start).
