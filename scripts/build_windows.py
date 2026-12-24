@@ -9,6 +9,8 @@ runtime and the generated code; src/xr (the VR shell, as the Quest's) with its W
 OpenXR loader (openxr_loader.dll, fetched from the OpenXR SDK's release), for PCVR. Built with Visual Studio's MSVC (/fp:strict: the same game as the Quest's, bit for
 bit) and Ninja, in Visual Studio's own environment (vcvars64).
 
+On a Mac the same command builds it in a Windows virtual machine there (scripts/windows_vm.py) and brings it back.
+
 Needs the generated code first (python scripts/recompile.py --game houseofthedead). The ROM set is the player's:
 files/arcade/hotd.zip (or hotd.7z) beside the exe.
 
@@ -19,6 +21,7 @@ files/arcade/hotd.zip (or hotd.7z) beside the exe.
 import argparse
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -77,11 +80,14 @@ def vs_env():
         found = sorted(json.loads(out or '[]'), key=lambda i: [int(x) for x in i.get('installationVersion', '0').split('.')], reverse=True)
         paths = [i['installationPath'] for i in found]
     for p in paths:
-        bat = os.path.join(p, 'VC', 'Auxiliary', 'Build', 'vcvars64.bat')
+        bats = [os.path.join(p, 'VC', 'Auxiliary', 'Build', b) for b in ('vcvars64.bat', 'vcvarsarm64_amd64.bat')]
+        # (Windows on Arm, a VM on a Mac: MSVC's own Arm build makes the same x64 code without emulation)
+        bat = bats[platform.machine() == 'ARM64' and os.path.exists(bats[1])]
         if not os.path.exists(bat): continue
         out = subprocess.run('"%s" >nul && set' % bat, shell=True, capture_output=True, text=True).stdout
         env = dict(line.split('=', 1) for line in out.splitlines() if '=' in line)
-        if env.get('VCToolsInstallDir'):
+        env = {k.upper(): v for k, v in env.items()}   # (as os.environ: "Path" and "PATH" are one variable)
+        if env.get('VCTOOLSINSTALLDIR'):
             # Visual Studio's CMake and Ninja too
             ide = os.path.join(p, 'Common7', 'IDE', 'CommonExtensions', 'Microsoft', 'CMake')
             env['PATH'] = os.pathsep.join([os.path.join(ide, 'CMake', 'bin'), os.path.join(ide, 'Ninja'), env.get('PATH', '')])
@@ -126,8 +132,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--run', action='store_true', help='start it afterwards')
     ap.add_argument('--zip', action='store_true', help='make the zip to hand out')
+    ap.add_argument('--target', action='append', default=[], help='another CMake target too (m2nettest: crossplay_check.py)')
     a = ap.parse_args()
+    import build_folders
+    build_folders.use()
     os.chdir(ROOT)
+    if sys.platform == 'darwin':
+        import windows_vm
+        if a.run: sys.exit('build_windows: --run is for a Windows PC')
+        return windows_vm.build(a.zip, a.target)
+    if os.name != 'nt': sys.exit('build_windows: on Windows, or on a Mac with a Windows VM (scripts/windows_vm.py)')
     gen = os.path.join(ROOT, 'build_houseofthedead', 'recomp', SET, 'gen')
     if not os.path.isdir(gen): sys.exit('no generated code in %s: run python scripts/recompile.py --game houseofthedead' % gen)
     # the SDL2 headers and the voice libraries (shared with the Quest build's third_party/quest)
@@ -142,7 +156,7 @@ def main():
                            '-DM2_ROMSET=' + SET, '-DM2_GAME=houseofthedead', '-DM2_SPIN_SKIP=ON',
                            '-DM2_GEN_ROOT=' + gen.replace('\\', '/'), '-DM2_OPENXR_WIN=' + xr.replace('\\', '/')]
                           + build_info.cmake_args(ROOT), env=env)
-    subprocess.check_call(['cmake', '--build', BDIR, '--target', 'hotdvr'], env=env)
+    subprocess.check_call(['cmake', '--build', BDIR, '--target', 'hotdvr'] + a.target, env=env)
     # SDL3.dll for the game pads (pad_win.c loads it at run time: HOTDVR.exe's own host_sdl.c is the SDL the game
     # sees, so it cannot link SDL itself): the gamepad, joystick and sensor parts only
     sdl_dir = os.path.join(ROOT, 'build_houseofthedead', 'win', 'sdl3dll')

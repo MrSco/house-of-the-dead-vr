@@ -21,6 +21,7 @@ player's: the app asks for hotd.zip on its first start (ImportActivity), or
 import argparse
 import glob
 import os
+import shutil
 import subprocess
 import sys
 
@@ -50,6 +51,11 @@ def build_core(tools, sdl_inc):
     bdir = os.path.join(ARCADE, 'build_houseofthedead', 'android', SET)
     gen = os.path.join(ARCADE, 'build_houseofthedead', 'recomp', SET, 'gen')
     if not os.path.isdir(gen): sys.exit('no generated code in %s: run python scripts/recompile.py --game houseofthedead' % gen)
+    # another NDK than last time: from scratch (CMake keeps the compiler it was first given)
+    cache = os.path.join(bdir, 'CMakeCache.txt')
+    if os.path.exists(cache) and tools['ndk'].replace(os.sep, '/') + '/' not in open(cache, encoding='utf-8').read().replace(os.sep, '/'):
+        port.log('another NDK: building %s again' % bdir)
+        shutil.rmtree(bdir)
     subprocess.check_call([cmake, '-S', ARCADE, '-B', bdir, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
                            '-DCMAKE_TOOLCHAIN_FILE=' + os.path.join(tools['ndk'], 'build', 'cmake', 'android.toolchain.cmake'),
                            # (API 32: every Quest that runs the app has Android 12 or later; the app's own code
@@ -86,6 +92,8 @@ def main():
     ap.add_argument('--release', action='store_true', help='a release: refuse to build without the release key')
     ap.add_argument('--flavor', choices=('quest', 'frame', 'phone'), default='quest', help='which app (default: quest)')
     a = ap.parse_args()
+    import build_folders
+    build_folders.use()
     os.chdir(ARCADE)                     # (quest_tools' paths are relative to the repository's root)
     tools = port.find_android()
     sdl_inc, xr_inc, xr_lib = port.quest_thirdparty()

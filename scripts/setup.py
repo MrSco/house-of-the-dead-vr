@@ -261,6 +261,8 @@ def main():
     ap.add_argument("--build-mame", action="store_true")
     ap.add_argument("--no-build", action="store_true")
     args = ap.parse_args()
+    import build_folders
+    build_folders.use()
     games = catalogue()
     tools_set = games.main_set(games.DEFAULT)  # the tools and tests: the default game's desktop build
     build = os.path.join(ROOT, games.pc_dir(tools_set))

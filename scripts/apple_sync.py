@@ -4,7 +4,8 @@ checkout as it is, with what git doesn't hold.
 
   python scripts/apple_sync.py [--host USER@MAC] [--dest src/house-of-the-dead-vr] [--images]
 
-The Mac is --host, or the HOTD_MAC environment variable (user@host, as ssh takes it).
+The Mac is --host, or the HOTD_MAC environment variable (user@host, as ssh takes it). Not needed on the Mac itself: a
+checkout there with the generated code (scripts/recompile.py) builds as it is.
 
 Sends over ssh, as one tar stream: the tracked files (and new ones git doesn't ignore), the generated code
 (build_houseofthedead/recomp/hotd/gen), the libraries the builds fetch (extern: SoftFloat, LZMA, ymfm;

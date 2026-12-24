@@ -232,12 +232,12 @@ PC's checkout. [docs/getting-started.md](docs/getting-started.md) goes through i
 |---|---|---|
 | Quest | `python scripts/build_quest.py` (builds, installs and starts it over USB; `--apk-only` only builds) | The Android SDK with an NDK, build-tools, a platform and platform-tools; Java 17 or later. The script fetches the OpenXR loader, SDL2's headers and the voice libraries into `third_party/quest` |
 | Steam Frame, Android phones | `python scripts/build_quest.py --flavor frame` or `--flavor phone` | As the Quest |
-| Windows (flat and PC VR) | `python scripts/build_windows.py [--run] [--zip]` (`build_windows/HOTDVR.exe`) | Visual Studio with the C++ tools (MSVC); the script uses its CMake and Ninja, and fetches the OpenXR loader |
-| iPhone, iPad, Mac | `python scripts/apple_sync.py` on the PC, then `python3 scripts/build_apple.py simulator`, `device` or `mac` on the Mac (`--app`, `--ipa`) | Xcode, xcodegen, and ANGLE built in `~/angle` |
+| Windows (flat and PC VR) | `python scripts/build_windows.py [--run] [--zip]` (`build_windows/HOTDVR.exe`) | Visual Studio with the C++ tools (MSVC); the script uses its CMake and Ninja, and fetches the OpenXR loader. On a Mac: the same in a Windows virtual machine (Parallels Desktop Pro) |
+| iPhone, iPad, Mac | `python3 scripts/build_apple.py simulator`, `device` or `mac` on the Mac (`--app`, `--ipa`); from a PC, `python scripts/apple_sync.py` first | Xcode, xcodegen, and ANGLE built in `~/angle` |
 | Apple TV, Vision Pro | As above, then `python3 scripts/build_tvos.py` or `python3 scripts/build_visionos.py`, `simulator` or `device` (`--app`) | As above, with ANGLE's tvOS and visionOS slices |
 
-`python scripts/release.py` builds every platform's download from one commit for a release (`--testflight`: the
-iPhone, Apple TV and Vision Pro apps to TestFlight too, through the Mac's `scripts/apple/`), and refuses to publish
+`python scripts/release.py` builds every platform's download from one commit for a release, on a Mac or on a Windows PC
+(`--testflight`: the iPhone, Apple TV and Vision Pro apps to TestFlight too, through the Mac's `scripts/apple/`), and refuses to publish
 or upload anything in which `python scripts/check_paths.py` finds a build machine's folder or user name (the builds
 map them out: [docs/platforms.md, "Releases"](docs/platforms.md#releases)), and
 `python scripts/crossplay_check.py` checks that the PC and the Quest compute the same game, bit for bit (run it after

@@ -767,6 +767,10 @@ the sound in the busiest scenes (frames are skipped there, so the picture is les
 
 ## Releases
 
+`scripts/release.py` runs on a Mac or on a Windows PC ([getting-started.md](getting-started.md#releases)). A Mac builds
+the Windows app in a virtual machine (`scripts/windows_vm.py`), whose own user and computer names are looked for in it
+too. That checks the flat app; VR on a PC needs a real one.
+
 Every download is public, so none may carry a build machine's folders or names. The releases up to 0.6.0 did
 (found 2026-11-20): the Windows exe and SDL3.dll, the Android libraries and the Apple apps had `C:\Users\<name>\...`
 or `/Users/<name>/...` in Opus's and SDL's assert messages (`__FILE__`), and the Apple apps' ANGLE frameworks and

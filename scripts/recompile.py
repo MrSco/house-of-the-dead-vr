@@ -104,6 +104,8 @@ def main():
     ap.add_argument("--recomp-only", action="store_true",
                     help="stop after the recompilation: build only the tools, not the desktop game")
     args = ap.parse_args()
+    import build_folders
+    build_folders.use()
     try:
         args.game, args.set = games.resolve(args.game, args.set)
     except ValueError as error:

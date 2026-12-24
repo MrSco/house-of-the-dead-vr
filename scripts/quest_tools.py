@@ -36,6 +36,14 @@ def run(cmd, **kw):
     subprocess.check_call(cmd, **kw)
 
 
+def gh_env(repo):
+    """The environment for gh commands on repo: with its owner's sign-in, when gh has it beside another active one
+    (gh auth status). Nothing changes in gh's own settings."""
+    if os.environ.get('GH_TOKEN') or os.environ.get('GITHUB_TOKEN') or not shutil.which('gh'): return dict(os.environ)
+    r = subprocess.run(['gh', 'auth', 'token', '--user', repo.split('/')[0]], capture_output=True, text=True)
+    return dict(os.environ, GH_TOKEN=r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else dict(os.environ)
+
+
 def sha256(p):
     h = hashlib.sha256()
     with open(p, 'rb') as f:
@@ -391,11 +399,15 @@ def symbol_files():
 
 def fetch_apple_symbols(mac, mac_dir):
     """The Apple apps' dSYMs from the Mac (ssh mac, user@host: scripts/apple_symbols.py in its copy ~/mac_dir, which
-    also reads $HOTD_ARCHIVES, the TestFlight archives) into build_symbols/apple."""
+    also reads $HOTD_ARCHIVES, the TestFlight archives) into build_symbols/apple. On the Mac itself (mac None): this
+    checkout's."""
     import io, tarfile
     remote = '$HOME/%s/build_symbols/apple' % mac_dir
     # (the account's settings file, when there is one, says where the archives are: scripts/apple/README.md)
     env = '${HOTD_TOOLS_ENV:-$HOME/src/hotd-tools/env.sh}'
+    if not mac:
+        return run(['bash', '-c', '[ -f "%s" ] && . "%s"; python3 scripts/apple_symbols.py --out build_symbols/apple'
+                    % (env, env)], cwd=ROOT)
     run(['ssh', mac, '[ -f "%s" ] && . "%s"; cd "$HOME/%s" && python3 scripts/apple_symbols.py --out "%s"'
          % (env, env, mac_dir, remote)])
     data = subprocess.run(['ssh', mac, 'tar -cf - -C "%s" .' % remote], capture_output=True, check=True).stdout
@@ -414,27 +426,28 @@ def fetch_apple_symbols(mac, mac_dir):
 def crash_symbols(apple=False, mac=None, mac_dir='src/house-of-the-dead-vr'):
     """Upload every build's symbols (symbol_files) that is not there yet, gzipped, to the release SYMBOLS_TAG of the
     private CRASH_REPO (the gh CLI, logged in), where the crash triage workflow finds them. apple: the Mac's first
-    (mac: user@host, else $HOTD_MAC; mac_dir: its copy of the repository, under its home folder)."""
+    (mac: user@host, else $HOTD_MAC; mac_dir: its copy of the repository, under its home folder; on a Mac: this one)."""
     import gzip
     gh = shutil.which('gh')
     if not gh: sys.exit('the GitHub CLI (gh) is needed: https://cli.github.com, then gh auth login')
+    env = gh_env(CRASH_REPO)
     vis = subprocess.run([gh, 'repo', 'view', CRASH_REPO, '--json', 'visibility', '-q', '.visibility'],
-                         capture_output=True, text=True).stdout.strip()
+                         capture_output=True, text=True, env=env).stdout.strip()
     if vis != 'PRIVATE':
         sys.exit("%s is not a private repository you can reach (%r): the symbols are made from the game's code and "
                  "must stay private" % (CRASH_REPO, vis))
     if apple:
-        mac = mac or os.environ.get('HOTD_MAC')
-        if not mac: sys.exit('symbols --apple: which Mac? set HOTD_MAC to its user@host')
+        mac = None if sys.platform == 'darwin' else mac or os.environ.get('HOTD_MAC')
+        if not mac and sys.platform != 'darwin': sys.exit('symbols --apple: which Mac? set HOTD_MAC to its user@host')
         fetch_apple_symbols(mac, mac_dir)
     files = symbol_files()
     if not files: sys.exit('no symbols yet: build first (build_quest.py, build_windows.py; Apple: symbols --apple)')
     r = subprocess.run([gh, 'release', 'view', SYMBOLS_TAG, '--repo', CRASH_REPO, '--json', 'assets', '-q', '.assets[].name'],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, env=env)
     if r.returncode:
         run([gh, 'release', 'create', SYMBOLS_TAG, '--repo', CRASH_REPO, '--prerelease', '--title', 'Crash symbols',
              '--notes', "Every build's crash symbols, named by build id, for symbolizing crash reports "
-                        "(python scripts/quest_tools.py symbols). Private: made from the game's code."])
+                        "(python scripts/quest_tools.py symbols). Private: made from the game's code."], env=env)
         have = set()
     else:
         have = set(r.stdout.split())
@@ -444,7 +457,7 @@ def crash_symbols(apple=False, mac=None, mac_dir='src/house-of-the-dead-vr'):
     for name, src in todo:
         gz = os.path.join(out, name)
         with open(src, 'rb') as f, gzip.open(gz, 'wb', 9) as g: shutil.copyfileobj(f, g)
-        run([gh, 'release', 'upload', SYMBOLS_TAG, gz, '--repo', CRASH_REPO, '--clobber'])
+        run([gh, 'release', 'upload', SYMBOLS_TAG, gz, '--repo', CRASH_REPO, '--clobber'], env=env)
         os.remove(gz)
     log('symbols: %d uploaded, %d already there (%s, release %s)' % (len(todo), len(files) - len(todo), CRASH_REPO, SYMBOLS_TAG))
 
