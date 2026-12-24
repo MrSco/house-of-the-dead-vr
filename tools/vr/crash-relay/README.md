@@ -31,7 +31,7 @@ path is included.
 The address is `REPORT_URL` in each file. `env.txt` in the app's folder: `QUEST_CRASH_URL=https://…` (another relay),
 `QUEST_CRASH_KEY=…` (sent as `X-Report-Key` when the relay has a `REPORT_KEY`), `QUEST_CRASH_TEST=seconds` or
 `FLAT_CRASH_TEST=seconds` (crash on purpose that long after the start, to try the whole path; take it out again).
-On Apple the front ends keep the last run's `port.log` as `port.prev.log` (they open a new one first thing), which is
+On Apple and Windows the front ends keep the last run's `port.log` as `port.prev.log` (they open a new one first thing), which is
 what a report sends.
 
 ## The relay (`src/`)

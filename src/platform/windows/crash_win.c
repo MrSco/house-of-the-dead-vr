@@ -9,7 +9,8 @@
 //    other module in those lines. Each step that could fault is guarded: the report goes on without it. Nothing is
 //    sent from a crashed process.
 //  - The next start: with reports on and a relay address, the last crash in crash.txt, the end of the crashed run's
-//    port.log, the build, the settings and the Windows version become crash-reports/<time>.json (crash.txt emptied),
+//    port.log (port.prev.log by then: crash_win_keep_log), the build, the settings and the Windows version become
+//    crash-reports/<time>.json (crash.txt emptied),
 //    and every report not sent yet is POSTed (WinHTTP) on a thread of its own: accepted, <time>.sent.json; refused
 //    for good (4xx), <time>.rejected.json; otherwise tried again next time. crash-reports/last-result.txt says how.
 // The build id is the PDB's (its GUID and age, as a symbol server names it): build_windows.py keeps HOTDVR.pdb under
@@ -331,7 +332,7 @@ static void collect(const int *opt) {
     const char *tl = strstr(c, "\ntime ");   // (when it crashed: builds before 0.8.3 wrote none)
     if (tl) sscanf(tl + 6, "%20[0-9T:Z-]", crashed_at);
     if (strlen(crashed_at) != 20) crashed_at[0] = 0;
-    snprintf(p, sizeof p, "%s/port.log", files_dir);
+    snprintf(p, sizeof p, "%s/port.prev.log", files_dir);   // (the crashed run's: crash_win_keep_log)
     char *log = read_tail(p, REPORT_LOG_LINES, REPORT_LOG_MAX);
     scrub(c);
     if (log) scrub(log);
@@ -483,7 +484,16 @@ static int crash_test(void *arg) {
     return 0;
 }
 
-// At start (platform: "windows" flat, "pcvr" in a headset; the files folder made, env.txt and the settings read, before the game thread starts a new port.log):
+// Before the front end opens this run's port.log: the last run's becomes port.prev.log (what a crash report sends).
+// Copied when it cannot be renamed: the crashed process may still hold it (Windows' error dialog open).
+void crash_win_keep_log(const wchar_t *files) {
+    wchar_t a[MAX_PATH + 32], b[MAX_PATH + 32];
+    swprintf(a, MAX_PATH + 32, L"%s\\port.log", files);
+    swprintf(b, MAX_PATH + 32, L"%s\\port.prev.log", files);
+    if (!MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING)) CopyFileW(a, b, FALSE);
+}
+
+// At start (platform: "windows" flat, "pcvr" in a headset; the files folder made, env.txt and the settings read, the last run's log kept):
 // the handler in place, then a crash of the last run collected and the reports sent (reports on, a relay set).
 void crash_win_start(const char *files, const int *opt, const char *platform) {
     snprintf(files_dir, sizeof files_dir, "%s", files);
