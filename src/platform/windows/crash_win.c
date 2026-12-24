@@ -517,6 +517,17 @@ void crash_win_keep_log(const wchar_t *files) {
     log_kept = MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING) || CopyFileW(a, b, FALSE);
 }
 
+// Flat and VR have settings of their own but share crash.txt, port.log and crash-reports/: reports switched off in
+// either are off in both, or the other's next start would send what the player said not to.
+static int reports_on(const char *files, const int *opt, const char *platform) {
+    if (!opt[QOPT_CRASH_REPORTS]) return 0;
+    char p[700];
+    int other[QOPT_COUNT];
+    snprintf(p, sizeof p, "%s/%s", files, strcmp(platform, "pcvr") ? "vr-options.cfg" : "options.cfg");
+    qoptions_load(p, other);   // (no such file: the defaults, on)
+    return other[QOPT_CRASH_REPORTS] != 0;
+}
+
 // At start (platform: "windows" flat, "pcvr" in a headset; the files folder made, env.txt and the settings read, the last run's log kept):
 // the handler in place, then a crash of the last run collected and the reports sent (reports on, a relay set).
 void crash_win_start(const char *files, const int *opt, const char *platform) {
@@ -533,7 +544,7 @@ void crash_win_start(const char *files, const int *opt, const char *platform) {
     const char *ct = getenv("FLAT_CRASH_TEST");
     if (!ct || !*ct) ct = getenv("QUEST_CRASH_TEST");
     if (ct && atoi(ct) > 0) plat_thread_start(crash_test, (void *)(uintptr_t)atoi(ct));
-    if (!opt[QOPT_CRASH_REPORTS] || !*relay_url()) return;   // off, or nowhere to send: crash.txt stays as it is
+    if (!reports_on(files, opt, platform) || !*relay_url()) return;   // off, or nowhere to send: crash.txt stays as it is
     collect(opt);
     plat_thread_start(send_thread, NULL);
 }

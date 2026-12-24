@@ -148,14 +148,14 @@ const frameName = (f, byOffset) => (known(f) ? f.lib.replace(/\.so$/, '') + (byO
 
 // The frames a signature is made of: up to 4 in the app's binary (by name where the handler knows names: offsets
 // change with every build; else by offset), else (no app frame) the first 4 of any kind. Repeats in a row count once.
-// A stack scan's frames (may be stale) count only when there is nothing else. With no app frame and no names, the frames
+// A stack scan's frames (may be stale) count only when there is nothing else. Windows, with no app frame: the frames
 // in the module that crashed go by offset, so two crashes in one DLL stay apart; the others (Windows' own) by module.
 export function keyFrames(frames, platform = 'quest') {
   const p = PLATFORMS[platform] || PLATFORMS.quest;
   const unwound = frames.filter((f) => !f.scan);
   if (unwound.length) frames = unwound;
   const app = frames.filter((f) => APP_BINARIES[p.family].includes(f.lib) && (f.symbol || !p.names));
-  const crashed = frames.find(known)?.lib;
+  const crashed = p.family === 'windows' ? frames.find(known)?.lib : undefined;
   const pick = (app.length ? app : frames).map((f) => frameName(f, !p.names && (app.length > 0 || (!f.symbol && f.lib === crashed))));
   return pick.filter((n, i) => i === 0 || n !== pick[i - 1]).slice(0, 4);
 }

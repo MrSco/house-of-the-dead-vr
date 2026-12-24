@@ -244,6 +244,11 @@ test('Windows: a DLL with spaces in its name is a frame like any other', async (
   assert.equal(await crashSignature(p), await crashSignature(parseCrash(text.replace('HOTDVR.exe+0x41a2c0', 'HOTDVR.exe+0x99999'), 'pcvr')));
 });
 
+test('Apple: a crash with system frames only is grouped by module, as before', () => {
+  const p = parseCrash('crash: signal 11 code 1 addr 0x8 thread 1\nbacktrace:\n  pc libsystem_kernel.dylib+0x1234\n  at UIKitCore+0x99\n', 'ios');
+  assert.deepEqual(keyFrames(p.frames, 'ios'), ['libsystem_kernel.dylib:?', 'UIKitCore:?']);
+});
+
 test('Windows: what is filed keeps the module versions (not addresses) and the longest report whole', async () => {
   const modules = Array.from({ length: 8 }, (_, i) => `module m${i}.dll 1.34.7.${i}`);
   const text = fixture('windows-scan.txt').replace(/stack scan[\s\S]*$/, '') +
