@@ -47,7 +47,7 @@ int xr_restart_requested(void);         // online play begins or ends: the app o
 #if XR_OPENXR
 void xr_end_session(void);              // ask the runtime to end the session (the host then waits for it)
 #endif
-void xr_quit(void);                     // the partner told, the sound stopped (the process ends next)
+void xr_quit(void);                     // the partner told, the game saved and ended, the sound stopped (the process ends next)
 void xr_menu_toggle(void);              // the VR menu open or shut (a key on the PC's mirror window)
 
 #if !XR_OPENXR

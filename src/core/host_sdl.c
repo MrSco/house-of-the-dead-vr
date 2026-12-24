@@ -51,7 +51,7 @@ void SDL_WaitThread(SDL_Thread *t, int *status) {
 // ---------------------------------------------------------------- pause (system menu, headset off)
 static plat_lock pause_mu = PLAT_LOCK_INIT;
 static plat_cond pause_cv = PLAT_COND_INIT;
-static volatile int paused;
+static volatile int paused, quitting;   // (quitting: the game thread runs on, paused or not, to see SDL_QUIT, save and end)
 void quest_set_paused(int p) {
     plat_lock_take(&pause_mu);
     paused = p;
@@ -60,7 +60,7 @@ void quest_set_paused(int p) {
 }
 static void wait_unpaused(void) {
     plat_lock_take(&pause_mu);
-    while (paused) plat_cond_wait(&pause_cv, &pause_mu);
+    while (paused && !quitting) plat_cond_wait(&pause_cv, &pause_mu);
     plat_lock_give(&pause_mu);
 }
 
@@ -161,6 +161,11 @@ void quest_quit(void) {
     e.type = SDL_QUIT;
     push_locked(&e);
     plat_lock_give(&ev_mu);
+    // (quitting from the menu: the game is paused, and would wait in its present for good)
+    plat_lock_take(&pause_mu);
+    quitting = 1;
+    plat_cond_broadcast(&pause_cv);
+    plat_lock_give(&pause_mu);
 }
 
 struct SDL_Cursor { int id; };

@@ -90,6 +90,7 @@ const char *qreport_build_id(void) {
 // action runs (the system's own report). The next start sends it (qreport_start) when Crash reports is on.
 static int crash_fd = -1;
 static char crash_build[64];
+static char crash_app[160];   // "  app-build <version> <commit> <platform>\n", once qreport_start has read them
 static void crash_put(const char *s) { if (crash_fd >= 0 && write(crash_fd, s, strlen(s)) < 0) {} }
 static void crash_addr(const char *what, uintptr_t a) {
     char b[300];
@@ -117,6 +118,7 @@ static void on_crash(int sig, siginfo_t *si, void *ctx) {
     snprintf(b, sizeof b, "crash: signal %d code %d addr %p thread %d\n", sig, si->si_code, si->si_addr, gettid());
     crash_put(b);
     crash_put(crash_build);
+    crash_put(crash_app);
 #if defined(__aarch64__)
     crash_addr("pc", (uintptr_t)uc->uc_mcontext.pc);
     crash_addr("lr", strip_pac((uintptr_t)uc->uc_mcontext.regs[30]));
@@ -239,6 +241,22 @@ static const char *platform(void) {
 }
 static void path_of(char *out, size_t n, const char *name) { snprintf(out, n, "%s/crash-reports/%s", files_dir, name); }
 
+static void read_build_info(ANativeActivity *act, char *info, size_t n) {
+    info[0] = 0;
+    AAsset *as = act && act->assetManager ? AAssetManager_open(act->assetManager, "build-info.txt", AASSET_MODE_BUFFER) : NULL;
+    if (as) { int got = AAsset_read(as, info, n - 1); info[got > 0 ? got : 0] = 0; AAsset_close(as); }
+}
+// this build's version and commit, for the crash handler to write: the next start, which sends the report, may be
+// another version's
+static void note_app_build(ANativeActivity *act) {
+    char info[512], ver[41] = "", commit[61] = "";
+    read_build_info(act, info, sizeof info);
+    const char *v = strstr(info, "version="), *c = strstr(info, "commit=");
+    if (v) sscanf(v + 8, "%40[^\r\n ]", ver);
+    if (c) sscanf(c + 7, "%60[^\r\n ]", commit);
+    snprintf(crash_app, sizeof crash_app, "  app-build %s %s %s\n", ver[0] ? ver : "?", commit[0] ? commit : "?", platform());
+}
+
 static void collect(ANativeActivity *act, const int *opt) {
     char p[700];
     snprintf(p, sizeof p, "%s/crash.txt", files_dir);
@@ -262,9 +280,8 @@ static void collect(ANativeActivity *act, const int *opt) {
     scrub(c, files_dir);
     if (log) scrub(log, files_dir);
     // the APK's build-info.txt (scripts/quest_tools.py): commit, version, build time
-    char info[512] = "";
-    AAsset *as = act && act->assetManager ? AAssetManager_open(act->assetManager, "build-info.txt", AASSET_MODE_BUFFER) : NULL;
-    if (as) { int n = AAsset_read(as, info, sizeof info - 1); info[n > 0 ? n : 0] = 0; AAsset_close(as); }
+    char info[512];
+    read_build_info(act, info, sizeof info);
 
     Buf b = { 0 };
     char t[64];
@@ -468,6 +485,7 @@ static void *crash_test(void *arg) {
 void qreport_start(ANativeActivity *act, const char *files, const int *opt) {
     snprintf(files_dir, sizeof files_dir, "%s", files);
     qreport_build_id();
+    note_app_build(act);
     // off, or no relay to send to: crash.txt stays as it is (as it was before reports), nothing is sent
     if (!opt[QOPT_CRASH_REPORTS] || !*relay_url()) return;
     collect(act, opt);

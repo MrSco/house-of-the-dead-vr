@@ -278,3 +278,29 @@ test('a report written by the Quest client is accepted', async (t) => {
   assert.match(gh.issues[0].body, /Quest 3/);
   assert.doesNotMatch(gh.issues[0].body, /\/sdcard\/Android|\/storage\/emulated/);
 });
+
+test('the version and platform are the crashed run\'s, not the sender\'s', async () => {
+  const text = fixture('windows-scan.txt'), id = parseCrash(text).build_id, newer = 'BB'.repeat(16) + '1';
+  const send = async (over) => {
+    const gh = fakeGitHub();
+    assert.equal((await handle(post(report({ platform: 'windows', build_id: id, running_build_id: newer,
+      build_info: { app: 'HOTDVR.exe', version: '0.9.0', commit: 'cccccccccccc' }, crash: text, ...over })), env(), gh.fetch)).status, 201);
+    return gh.issues[0];
+  };
+  // crashed in VR on 0.8.3, sent by 0.9.0 started flat
+  const crash = text.replace(/^(build-id .*)$/m, '$1\napp-build 0.8.3 1a2b3c4d5e6f pcvr');
+  let i = await send({ crash });
+  assert.match(i.body, /\| Version \/ commit \| `0\.8\.3` \/ `1a2b3c4d5e6f` \|/);
+  assert.deepEqual(i.labels, ['crash', 'platform:pcvr']);
+  // the line changes no signature
+  assert.equal(await crashSignature(parseCrash(crash, 'pcvr')), await crashSignature(parseCrash(text, 'pcvr')));
+  // a platform of another family, or none we know, is not taken
+  for (const p of ['quest', 'constructor']) assert.deepEqual((await send({ crash: crash.replace(' pcvr', ' ' + p) })).labels, ['crash', 'platform:windows']);
+  // an older build wrote no line: not known, never the sender's
+  i = await send({});
+  assert.match(i.body, /\| Version \/ commit \| `\?` \/ `\?` \|/);
+  assert.match(i.body, /reported by `BB[^`]*`, version `0\.9\.0`\)/);
+  // the same build sent it: as it says
+  i = await send({ running_build_id: id });
+  assert.match(i.body, /\| Version \/ commit \| `0\.9\.0` \/ `cccccccccccc` \|/);
+});

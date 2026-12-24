@@ -118,12 +118,27 @@ export function parseCrash(text, platform = 'quest') {
     else if (/^\s+(?:#\d+\s+)?(pc|lr|at)\s+\S+\s*$/.test(l)) frames.push({ kind: l.trim().replace(/^#\d+\s+/, '').split(/\s+/)[0], lib: '', offset: '', symbol: '', scan });
   }
   const bid = /^\s*build-id ([0-9a-fA-F]+)/m.exec(text);
+  const app = /^\s*app-build (\S{1,40}) ([0-9a-f]{7,40}(?:-dirty)?|\?) ([a-z]{1,16})\s*$/m.exec(text);
   const plat = Object.hasOwn(PLATFORMS, platform) ? platform : 'quest';
   return {
     platform: plat, family: PLATFORMS[plat].family,
     signal: m ? Number(m[1]) : 0, code: m ? Number(m[2]) : w ? '0x' + w[2].slice(2).toUpperCase() : 0,
     addr: m ? m[3] : w && w[3] ? w[3] : '', exception: w ? w[1] : '', frames, build_id: bid ? bid[1] : '',
+    app: app ? { version: app[1], commit: app[2], platform: app[3] } : null,
   };
+}
+// A report is sent by the next start, whose version (after an update) or mode (flat after PC VR) may not be the crashed
+// run's, and build_info and platform are the sender's. The handler's "app-build" line says the crashed one's; without
+// it (builds to 0.8.2), another build id means the version is not known.
+export function crashedBuild(r, app) {
+  if (app) {
+    const same = Object.hasOwn(PLATFORMS, app.platform) && PLATFORMS[app.platform].family === platformOf(r).family;
+    const { built, ...rest } = r.build_info;   // (when it was built: this build's only when the sender is the same)
+    return { ...r, platform: same ? app.platform : r.platform,
+      build_info: { ...rest, ...(built && r.build_id === r.running_build_id ? { built } : {}), version: app.version, commit: app.commit } };
+  }
+  if (!r.build_id || !r.running_build_id || r.build_id === r.running_build_id) return r;
+  return { ...r, build_info: {}, sender_version: r.build_info.version || '' };
 }
 export const signalName = (n, family = 'android') => (family === 'apple' ? APPLE_SIGNALS : SIGNALS)[n] || 'signal ' + n;
 // the fault: a signal's name, or a Windows exception ("access violation 0xC0000005")
@@ -196,7 +211,7 @@ export function issueBody(r, parsed, sig) {
     '|---|---|',
     `| Occurrences | 1 |`,
     `| Platform | ${p.name} (\`platform:${r.platform}\`) |`,
-    `| Build id | ${inline(r.build_id || 'unknown')}${r.running_build_id && r.running_build_id !== r.build_id ? ' (reported by ' + inline(r.running_build_id) + ')' : ''} |`,
+    `| Build id | ${inline(r.build_id || 'unknown')}${r.running_build_id && r.running_build_id !== r.build_id ? ' (reported by ' + inline(r.running_build_id) + (r.sender_version ? ', version ' + inline(r.sender_version) : '') + ')' : ''} |`,
     `| Version / commit | ${inline(bi.version || '?')} / ${inline(bi.commit || '?')}${bi.built ? ', built ' + inline(bi.built) : ''} |`,
     `| Crash time | ${inline(r.crash_time || '?')} |`,
     `| Device | ${deviceLine(r)} |`,
@@ -281,7 +296,8 @@ export async function handle(request, env, fetchImpl = fetch, now = Date.now()) 
   if (raw.length > LIMITS.body) throw new HttpError(413, 'too large');
   let json;
   try { json = JSON.parse(raw); } catch { throw new HttpError(400, 'not JSON'); }
-  const r = validateReport(json);
+  const sent = validateReport(json);
+  const r = crashedBuild(sent, parseCrash(sent.crash, sent.platform).app);
   const parsed = parseCrash(r.crash, r.platform);
   if (!r.build_id && parsed.build_id) r.build_id = parsed.build_id;
   if (!parsed.build_id) parsed.build_id = r.build_id;

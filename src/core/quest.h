@@ -21,7 +21,7 @@ void quest_pointer2(int x, int y);
 void quest_mouse_button2(int button, int down);
 void quest_start2(void);
 void quest_player2(int in);
-void quest_quit(void);
+void quest_quit(void);                          // the game ends its loop (paused or not) and saves: SDL_main returns
 void arcade_restart(void);                      // the game back to its start, between frames (arcade.cpp RESTART)
 int host_gun_live_rect(int *x0, int *y0, int *x1, int *y1);   // where the game takes a shot (picture pixels)
 int host_player_ammo(int p);                    // the game's bullets for player p, -1 out of play (gun_input.c)
