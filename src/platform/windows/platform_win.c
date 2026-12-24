@@ -136,6 +136,13 @@ int plat_file_info(const char *path, uint64_t *size, int64_t *mtime) {
     if (mtime) *mtime = (int64_t)st.st_mtime;
     return 0;
 }
+int plat_replace(const char *from, const char *to) {
+    wchar_t *a = wide(from), *b = wide(to);
+    const int ok = a && b && MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING);
+    free(a);
+    free(b);
+    return ok ? 0 : -1;
+}
 int plat_mkdir(const char *path) {
     wchar_t *w = wide(path);
     const int ok = w && CreateDirectoryW(w, NULL);

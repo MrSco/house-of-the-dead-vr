@@ -51,6 +51,7 @@ static char files_dir[600];
 static const char *platform_name = "windows";
 static char build_id[64];
 static wchar_t crash_path[MAX_PATH];
+static const volatile int *settings;   // this mode's, as they are now (the menu changes them)
 static int log_kept;   // port.prev.log is the last run's (crash_win_keep_log)
 
 // ---------------------------------------------------------------- the build id: the PDB's GUID and age
@@ -478,6 +479,7 @@ static int send_thread(void *arg) {
         size_t len = 0;
         char *body = read_all(p, &len);
         if (!body) continue;
+        if (!settings[QOPT_CRASH_REPORTS]) { free(body); break; }   // (switched off since the start: the rest stay here)
         const int code = http_post(relay_url(), key, body, len, resp, sizeof resp);
         free(body);
         const char *to = code >= 200 && code < 300 ? ".sent.json" : code >= 400 && code < 500 && code != 408 && code != 429 ? ".rejected.json" : NULL;
@@ -533,6 +535,7 @@ static int reports_on(const char *files, const int *opt, const char *platform) {
 void crash_win_start(const char *files, const int *opt, const char *platform) {
     snprintf(files_dir, sizeof files_dir, "%s", files);
     platform_name = platform;
+    settings = opt;
     char p[700];
     snprintf(p, sizeof p, "%s/crash.txt", files);
     MultiByteToWideChar(CP_UTF8, 0, p, -1, crash_path, MAX_PATH);
