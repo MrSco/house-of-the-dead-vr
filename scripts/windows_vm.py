@@ -57,13 +57,19 @@ def find():
 class VM:
     def __init__(self, name): self.name = name
 
-    def cmd(self, lines, capture=False):
+    def cmd(self, lines, capture=False, retry=True):
         """Runs a batch file of these lines as the VM's user; its output (capture), or True when it succeeded."""
-        path = os.path.join(SHARE, 'run.cmd')
-        with open(path, 'w', encoding='utf-8', newline='\r\n') as f:
-            f.write('\n'.join(['@echo off', 'cd /d C:\\', 'set PYTHONUNBUFFERED=1'] + list(lines)) + '\n')
-        r = prlctl('exec', self.name, '--current-user', 'cmd', '/c', UNC + '\\run.cmd', stdin=subprocess.DEVNULL,
-                   **(dict(capture_output=True, text=True, errors='replace') if capture else {}))
+        started = os.path.join(SHARE, 'started')
+        with open(os.path.join(SHARE, 'run.cmd'), 'w', encoding='utf-8', newline='\r\n') as f:
+            f.write('\n'.join(['@echo off', 'echo 1 >%s\\started' % UNC, 'cd /d C:\\', 'set PYTHONUNBUFFERED=1'] + list(lines)) + '\n')
+        for wait in (3, 5, 10, 20, 0):
+            if os.path.exists(started): os.remove(started)
+            r = prlctl('exec', self.name, '--current-user', 'cmd', '/c', UNC + '\\run.cmd', stdin=subprocess.DEVNULL,
+                       **(dict(capture_output=True, text=True, errors='replace') if capture else {}))
+            # (just after its start the VM can take one command and refuse the next: only one that never began is sent again)
+            if os.path.exists(started) or not retry: break
+            if wait: log('the VM did not take the command: again in %d s' % wait)
+            time.sleep(wait)
         return r.stdout + r.stderr if capture else r.returncode == 0
 
     def names(self):
@@ -105,7 +111,7 @@ def _running(name, state):
         prlctl('set', name, '--shf-host-add', SHARE_NAME, '--path', os.path.realpath(SHARE), '--mode', 'rw', '--enable', check=True,
                stdout=subprocess.DEVNULL)
         end = time.time() + 240
-        while 'ready' not in vm.cmd(['echo ready'], capture=True):
+        while 'ready' not in vm.cmd(['echo ready'], capture=True, retry=False):
             if time.time() > end:
                 sys.exit('windows_vm: %s is on, but nothing runs in it: is a user logged in at its desktop, with '
                          'Parallels Tools installed?' % name)
